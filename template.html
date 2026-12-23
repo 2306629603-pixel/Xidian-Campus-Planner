@@ -1,0 +1,250 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>西电漫步 · 一日行程</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf3ef;color:#143d39;font:14px "Microsoft YaHei",sans-serif}
+header,section,footer,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:7px}
+header{height:56px;background:#103e39;color:white;padding:0 3%}header b{font-size:21px}small{font-size:12px;color:#5c746d}header small{color:#c3e9dc;margin-left:10px}
+main{display:grid;grid-template-columns:1fr 390px;height:calc(100dvh - 56px)}article{position:relative;overflow:hidden;background:#e6eeeb}svg{width:100%;height:100%;touch-action:none;cursor:grab}g{cursor:pointer}text{font-weight:bold;pointer-events:none}g:hover rect{stroke:#ed8445;stroke-width:4}
+aside{background:white;padding:18px 21px;overflow:auto}h2,h3,p{margin:0}h2{font-size:20px}h3{font-size:15px}p{line-height:1.6;color:#58736b;font-size:12px;margin:8px 0}
+button,input,select{font:inherit;color:inherit;border-radius:9px;background:white;border:1px solid #d7e4de;padding:8px;min-width:0}
+button{cursor:pointer}button:hover{background:#e7f3ef}button:disabled{opacity:.5}nav{position:absolute;top:12px;left:12px;justify-content:start;flex-wrap:wrap}nav button{box-shadow:0 2px 6px #244a4517}
+footer{position:absolute;bottom:0;background:#ffffffed;padding:5px 12px;width:100%;font-size:11px}a{color:inherit}#hint{position:absolute;bottom:34px;left:10%;background:#154e45;color:white;padding:10px;border-radius:10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}label{font-size:12px;color:#597069}label input,label select{display:block;margin-top:4px;width:100%;font-size:14px;color:#193e37;height:38px}
+.group{margin-top:15px;border-top:1px solid #e1eae5;padding-top:10px}.light{padding:5px 7px;border:none;color:#087560;font-size:13px}
+.row{margin-top:5px;background:#eef4fc;padding:5px 7px;border-radius:9px;color:#28548a}.row button{border:0;background:transparent;padding:4px;text-align:left}.row button:first-child{flex:1;display:flex;gap:10px;align-items:center}.row span{flex:1;overflow-wrap:anywhere}#free .row{background:#e8f6ec;color:#176348}
+.primary{background:#06765e;color:white;width:100%;font-weight:bold;padding:11px;border:0;margin:12px 0 4px}.primary:hover{background:#105a4c}
+#result{margin-top:10px}#result b{font-size:19px}.stop{border-left:2px solid #dbe7e1;padding:5px 0 6px 15px;position:relative;margin-left:6px;overflow-wrap:anywhere}.stop:before{content:'';position:absolute;border:2px solid white;left:-7px;top:9px;border-radius:50%;background:#3673ac;width:8px;height:8px}.stop.flex:before{background:#149468}.stop.edge:before{background:#e77539}.stop small{display:block;margin-top:3px}.stop strong{display:inline-block;min-width:53px}.summary{background:#133f39;color:white;border-radius:12px;padding:12px;margin-bottom:8px}.summary small{color:#cfebe2}.error{padding:12px;color:#95360f;background:#fff0e6;border-radius:10px}
+dialog{border:0;border-radius:18px;width:min(360px,94vw);color:inherit;padding:22px}dialog::backdrop{background:#0f302e55}dialog label{display:block;margin-top:12px}details{margin-top:15px}summary{cursor:pointer;font-size:12px;color:#58736b}#editor{padding:8px 0}
+@media(max-width:800px){main{display:block;height:auto}article{height:44dvh}aside{padding:15px}header{height:48px}nav{gap:3px}nav button{font-size:12px;padding:6px}footer{font-size:10px}}
+#windowFields[hidden],#customTime[hidden]{display:none}
+#customTime{margin:0}dialog{max-height:90dvh;overflow:auto}.row small{display:block;margin-top:2px}.error{line-height:1.7;overflow-wrap:anywhere}
+#choices label{display:flex;align-items:center;gap:8px;font-size:14px;overflow-wrap:anywhere}
+#choices input{width:16px;height:16px;margin:0;accent-color:#087560;flex:none}
+#deps summary{color:#087560;font-size:14px}#warning{color:#a23c10}
+</style>
+<header><b>西电漫步<small>长安校区</small></b>一日行程　V2.2</header>
+<main><article><svg id="map"></svg><nav><button onclick="zoom(.8)">＋</button><button onclick="zoom(1.25)">−</button><button onclick="home()">全图</button><button onclick="focusZone(0)">竹园</button><button onclick="focusZone(1)">海棠</button><button onclick="focusZone(2)">丁香</button></nav><div id="hint" hidden></div><footer>点地点添加任务 · 拖动平移 <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a></footer></article>
+<aside><section><h2>我的一天</h2><div><button class="light" onclick="example()">示例</button><button class="light" onclick="conflictExample()">冲突示例</button><button class="light" onclick="tasks=[];render()">清空任务</button></div></section>
+<p>固定日程按时开始，自由任务自动插入。点任务可编辑。</p><div class="grid" onchange="render()"><label>起点<select id="start"></select></label><label>出发时间<input type="time" id="depart" required></label><label >终点<select id="end"></select></label><label>最晚结束（含返程，可选）<input id="limit" type="time"></label></div>
+<div class="group"><section><h3>固定日程</h3><button class="light" onclick="openTask(true)">＋ 添加</button></section><div id="fixed"></div></div>
+<div class="group"><section><h3>自由任务</h3><button class="light" onclick="openTask(false)">＋ 添加</button></section><div id="free"></div></div>
+<button class="primary" onclick="plan();document.getElementById('result').scrollIntoView({block:'nearest'})">规划最短行程</button>
+<div id="result" aria-live="polite"></div>
+<p>步速按 1.3 米/秒估算，单段向上取整到分钟。圆点代表估算到达位置，不含楼内步行。时间线蓝点代表固定日程，绿点代表自由任务。</p>
+<details ontoggle="if(!this.open&&editing)finish()"><summary>地图设置 · 调整到达点</summary><button onclick="edit()">选点调整</button><div id="editor" hidden><select id="target" onchange="locate()"></select> <button onclick="resetPin()">恢复默认</button> <button onclick="finish()">完成</button><p>点击楼旁道路调整位置，保存在当前浏览器。</p></div></details>
+</aside></main>
+<dialog id="modal"><form id="taskForm"><section><h2>安排任务</h2><button type="button" onclick="$('modal').close()">取消</button></section>
+<label>类型<select id="kind" onchange="changeKind()"><option value="fixed">固定日程</option><option value="free">自由任务</option></select></label>
+<label>地点<select id="place"></select></label><label>任务名称（可选）<input id="title" maxlength="24" placeholder="例如：上课、还书"></label>
+<label id="when">开始时间<input id="at" type="time"></label><label>停留时长（分钟）<input id="duration" required type="number" min="1" max="1439"></label><div id="windowFields"><label>可用时间<select id="period" onchange="windowMode()"><option value="any">不限（当天）</option><option value="am">上午 · 06:00–12:00</option><option value="pm">下午 · 12:00–18:00</option><option value="night">晚上 · 18:00–24:00</option><option value="custom">自定义时间段</option></select></label>
+<div class="grid" id="customTime" hidden><label>最早开始<input type="time" id="lo"></label><label>最晚完成<input type="time" id="hi"></label></div><p>任务须在所选时段内连续完成。自定义时留空表示该端不限。</p></div>
+<details id="deps"><summary id="depSummary">前置任务（可选）</summary><p>勾选的任务必须全部完成后才能开始本项，中间可穿插其他任务。</p><div id="choices" onchange="updateDeps()"></div></details><p id="warning" role="alert"></p><button class="primary">保存任务</button></form></dialog>
+<script>
+/*DATA*/
+const $=id=>document.getElementById(id),map=$('map')
+const poly=(pts,fill)=>'<polygon points="'+pts.map(p=>p.join(',')).join(' ')+'" fill="'+fill+'"/>'
+const base=poly(data.border,'#faf8ed')+data.areas.map(([k,p])=>poly(p,{block:'#d5dedb',green:'#cce5bd',arena:'#d9bd8c',water:'#acdce6'}[k])).join('')+'<path fill="none" stroke="#97afa7" stroke-width="6" stroke-linecap="round" d="'+edges.map(([a,b])=>'M'+nodes[a]+'L'+nodes[b]).join('')+'"/>'
+const zones=['竹园','海棠','丁香'],names=Object.keys(centers)
+const dorms=names.filter(n=>n.endsWith('号楼'))
+let pick=[],box,drag,editing=false,lastRoute,custom={}
+const key='xidian.pins.v11'
+try{
+ const stored=JSON.parse(localStorage.getItem(key)||'{}')
+ for(const n of names)if(stored[n]){
+  const q=nearby(stored[n])[0]
+  if(q.distance<.1&&distance(q.point,centers[n])<=160&&names.every(m=>m===n||distance(q.point,(custom[m]||defaults[m]).point)>3))custom[n]=q
+ }
+ rebuild(custom)
+}catch{}
+function view(){map.setAttribute('viewBox',box.join(' '))}
+function frame(b){box=b;view();draw()}
+function home(){frame([740,600,2030,2230])}
+function overview(){frame([800,730,1870,1660])}
+function focusZone(z){frame([[1960,1080,710,670],[1340,785,800,650],[967,1480,800,700]][z])}
+function zoom(k){if(box[2]*k<260||box[2]*k>4200)return;frame(box.map((v,i)=>i<2?v+box[i+2]*(1-k)/2:v*k))}
+map.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?1.15:1/1.15)}
+map.onpointerdown=e=>{
+ if(!editing&&e.target.closest('g'))return
+ map.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,...box]
+}
+map.onpointermove=e=>{
+ if(!drag)return
+ for(let i=0;i<2;i++)box[i]=drag[i+2]+(drag[i]-[e.clientX,e.clientY][i])/map.getScreenCTM().a
+ view()
+}
+map.onpointerup=e=>{
+ if(editing&&drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<5){
+  const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(map.getScreenCTM().inverse())
+  const q=nearby([p.x,p.y])[0],n=$('target').value
+  if(q.distance*map.getScreenCTM().a>15||distance(centers[n],q.point)>160)return tell('请点击楼旁 160 米内的灰绿色道路')
+  if(names.some(m=>m!==n&&[nodes[stops[m]],defaults[m].point].some(r=>distance(r,q.point)<3)))return tell('与其他地点太近，请另选位置')
+  custom[n]=q;save('已调整 '+n+'，可继续点选道路')
+ }
+ drag=null
+}
+map.onlostpointercapture=()=>drag=null
+function tell(msg){$('hint').textContent=msg}
+function save(msg){
+ rebuild(custom);tell(msg)
+ try{localStorage.setItem(key,JSON.stringify(Object.fromEntries(Object.entries(custom).map(([n,q])=>[n,q.point]))))}
+ catch{tell('已调整，仅本次打开有效')}
+ render()
+}
+function edit(){
+ editing=true
+ $('hint').hidden=$('editor').hidden=false
+ $('target').innerHTML=[...dorms,...names.filter(n=>!dorms.includes(n))].map(n=>'<option>'+n+'</option>').join('')
+ $('target').value=pick.at(-1)||'丁香13号楼';locate()
+}
+function locate(){
+ const n=$('target').value,[x,y]=centers[n]
+ tell(n+' · 点击附近道路调整圆点')
+ frame([x-255,y-225,510,450])
+}
+function resetPin(){delete custom[$('target').value];save('已恢复默认到达点')}
+function finish(){editing=false;$('hint').hidden=$('editor').hidden=true;render()}
+let tasks=[],current=-1
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const minutes=s=>s?Number(s.slice(0,2))*60+Number(s.slice(3,5)):NaN
+const options=[...dorms,...names.filter(n=>!dorms.includes(n))].map(n=>'<option>'+n+'</option>').join('')
+$('start').innerHTML=$('place').innerHTML=options
+$('end').innerHTML='<option value="back">返回起点</option><option value="">最后一站结束</option>'+options
+const periods={any:[0,1440],am:[360,720],pm:[720,1080],night:[1080,1440]}
+function windowMode(){
+ $('customTime').hidden=$('period').value!=='custom'
+ for(const k of ['lo','hi'])$(k).disabled=$('customTime').hidden||$('windowFields').hidden
+}
+function changeKind(){
+ $('windowFields').hidden=$('kind').value==='fixed'
+ windowMode()
+ const fixed=$('kind').value==='fixed'
+ $('when').hidden=!fixed
+ $('when').style.display=fixed?'block':'none'
+ $('at').disabled=!fixed;$('at').required=fixed
+}
+let nextId=1,choices=[]
+function selectedDeps(){return choices.filter(id=>$('dep'+id).checked)}
+function updateDeps(){
+ const n=selectedDeps().length
+ $('depSummary').textContent=n?'前置任务 · 已选 '+n+' 项':'前置任务（可选）'
+ $('warning').textContent=''
+}
+function removeTask(i){
+ const affected=tasks.filter(t=>t.after?.includes(tasks[i].id))
+ if(affected.length&&!confirm('删除后将同时解除以下任务对它的依赖：'+affected.map(t=>t.title||t.place).join('、')+'。继续删除？'))return
+ for(const t of affected)t.after=t.after.filter(id=>id!==tasks[i].id)
+ tasks.splice(i,1);render()
+}
+function openTask(fixed,place='图书馆',i=-1){
+ if(i<0&&tasks.length>=9)return alert('最多安排 9 项任务')
+ if(editing)finish()
+ $('period').value=tasks[i]?.period||'any'
+ $('lo').value=tasks[i]?.lo?clockText(tasks[i].lo):''
+ $('hi').value=tasks[i]?.hi<1440?clockText(tasks[i].hi):''
+ current=i
+ const t=tasks[i]
+ const others=tasks.filter((_,j)=>j!==i)
+ choices=others.map(x=>x.id)
+ $('deps').hidden=!others.length
+ $('deps').open=false
+ $('choices').innerHTML=others.map(x=>`<label><input type="checkbox" id="dep${x.id}">${tasks.indexOf(x)+1}. ${esc(x.title||x.place)} · ${x.title?x.place+' · ':''}${x.at==null?x.duration+' 分钟':clockText(x.at)}</label>`).join('')
+ for(const id of choices)$('dep'+id).checked=!!t?.after?.includes(id)
+ updateDeps()
+ $('kind').value=fixed?'fixed':'free'
+ $('place').value=t?.place||place
+ $('title').value=t?.title||''
+ $('at').value=clockText(t?.at??480)
+ $('duration').value=t?.duration??(fixed?90:15)
+ changeKind();$('modal').showModal()
+}
+$('taskForm').onsubmit=e=>{
+ e.preventDefault()
+ const t={place:$('place').value,title:$('title').value.trim(),duration:Number($('duration').value),at:$('kind').value==='fixed'?minutes($('at').value):null}
+ if(t.at==null){
+  t.period=$('period').value
+  const bounds=periods[t.period]||[minutes($('lo').value||'00:00'),$('hi').value?minutes($('hi').value):1440]
+  t.lo=bounds[0];t.hi=bounds[1]
+ }
+ t.id=tasks[current]?.id??nextId++
+ t.after=selectedDeps()
+ const proposed=tasks.slice()
+ proposed[current<0?tasks.length:current]=t
+ const error=dependencyError(proposed)
+ if(error){$('warning').textContent=error;$('deps').open=true;return}
+ tasks=proposed
+ $('modal').close();render()
+}
+function toggle(n){openTask(false,n)}
+function example(){
+ if(editing)finish()
+ $('limit').value='19:00';$('start').value='丁香14号楼';$('depart').value='07:30';$('end').value='back'
+ tasks=[
+ {title:'高数课',place:'A楼',at:480,duration:100},
+ {title:'离散数学',place:'B楼',at:840,duration:100},
+ {title:'羽毛球',place:'远望谷体育馆',at:1020,duration:60},
+ {title:'还书',place:'图书馆',at:null,duration:10,period:'am',lo:360,hi:720},
+ {title:'打印资料',place:'信远楼',at:null,duration:15,period:'pm',lo:720,hi:1080},
+ {title:'交材料',place:'行政楼',at:null,duration:10,period:'custom',lo:840,hi:1020}]
+ for(const t of tasks)t.id=nextId++
+ tasks[5].after=[tasks[4].id]
+ render();plan()
+}
+function render(){
+ lastRoute=null
+ pick=[$('start').value,...tasks.map(t=>t.place)]
+ for(const type of ['fixed','free']){
+  const list=tasks.filter(t=>(t.at!=null)===(type==='fixed')).sort((a,b)=>a.at-b.at)
+  $(type).innerHTML=list.map(t=>{
+   const i=tasks.indexOf(t)
+   return `<div class="row"><button onclick="openTask(${t.at!=null},null,${i})"><strong>${t.at==null?t.duration+' 分钟':clockText(t.at)+'–'+clockText(t.at+t.duration)}</strong><span>${esc(t.title)} ${t.place}${t.at==null&&t.period!=='any'?'<small>'+clockText(t.lo)+'–'+clockText(t.hi)+' 内完成</small>':''}${t.after?.length?'<small>先完成：'+t.after.map(id=>{const a=tasks.find(x=>x.id===id);return esc(a.title||a.place)}).join('、')+'</small>':''}</span></button><button aria-label="移除任务"  onclick="removeTask(${i})">×</button></div>`
+  }).join('')||'<p>'+(type==='fixed'?'添加上课、预约等有开始时间的安排':'添加可随时完成的事，自动寻找空档')+'</p>'
+ }
+ $('result').innerHTML='<p>点击任务可编辑，点击地图可添加。最多 9 项。</p>'
+ draw()
+}
+function conflictExample(){
+ example()
+ $('limit').value='18:05'
+ plan()
+}
+function plan(){
+ if(editing)finish()
+ render()
+ const start=$('start').value,depart=minutes($('depart').value),end=$('end').value
+ const r=!Number.isFinite(depart)?{error:'请填写出发时间。'}:!tasks.length?{error:'请先添加日程或任务。'}:schedule(start,depart,end==='back'?start:end,tasks,78,$('limit').value?minutes($('limit').value):1440)
+ if(r.error){$('result').innerHTML='<div class="error"><strong>行程无法完成</strong><br>'+esc(r.error)+'</div>';return}
+ lastRoute=r
+ $('result').innerHTML=`<section class="summary"><b>约 ${Math.round(r.best)} 米</b><small>${clockText(r.finish)} 完成 · ${r.rows.reduce((s,t)=>s+Math.ceil(t.d/78),0)} 分钟步行</small></section><div class="stop edge"><strong>${clockText(depart)}</strong>出发 · ${start}</div>`+r.rows.map(t=>
+ `<div class="stop ${!t.duration?'edge':t.at==null?'flex':''}"><strong>${clockText(t.begin)}</strong>${t.title?esc(t.title)+' · ':''}${t.place}<small>步行 ${Math.ceil(t.d/78)} 分钟${t.wait?' · 空档 '+t.wait+' 分钟':''}${t.duration?' · '+clockText(t.leave)+' 结束':''}</small></div>`).join('')
+ const pts=r.order.flatMap(n=>[nodes[stops[n]],centers[n]]).concat(r.path.map(i=>nodes[i]))
+ const [x,y]=[0,1].map(i=>Math.min(...pts.map(p=>p[i])))
+ const [w,h]=[0,1].map(i=>Math.max(...pts.map(p=>p[i]))-[x,y][i])
+ frame([x-160,y-180,w+320,h+335])
+}
+function draw(){
+ const r=lastRoute,seq=r?r.order:pick
+ const unit=Math.min(34,Math.max(10,15/(map.getScreenCTM?.()?.a||.6)))
+ let lines='',labels='',dots=''
+ const used=[]
+ for(const n of new Set([...seq,...names])){
+  const [x,y]=nodes[stops[n]], [cx,cy]=centers[n],j=seq.indexOf(n),dorm=dorms.includes(n)
+  const active=editing?$('target').value===n:j>=0
+  if(editing&&!active)continue
+  const title=dorm&&unit>20&&!active?n.slice(2,-1):n
+  const label=(j>=0&&!editing?seq.flatMap((v,i)=>v===n?[i+1]:[]).join('/')+' · ':'')+title
+  const w=unit*(label.replace(/[0-9A-Z ·]/g,'').length+.61*(label.match(/[0-9A-Z ·]/g)||[]).length+.95),h=unit*1.55
+  let tx=cx,ty=cy
+  for(const k of [0,-1,1,-2,2,-3,3,-4,4]){
+   ty=cy+k*h*1.1
+   if(!used.some(([a,b,c])=>Math.abs(a-tx)<(w+c)/2+unit*.15&&Math.abs(b-ty)<h*1.05))break
+  }
+  used.push([tx,ty,w])
+  const color=active?'#d95823':dorm?'#335697':'#14685a'
+  lines+=`<path d="M${x},${y}L${tx},${ty}" stroke="${color}" stroke-width="${unit*.1}" stroke-dasharray="${unit*.2} ${unit*.12}"/>`
+  labels+=`<g onclick="if(!editing)toggle('${n}')" transform="translate(${tx} ${ty})"><title>${n}</title><rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${unit*.45}" fill="${active?color:dorm?'#e9f1ff':'white'}" stroke="${color}" stroke-width="${unit*.055}"/><text text-anchor="middle" y="${unit*.35}" font-size="${unit}" fill="${active?'white':color}">${label}</text></g>`
+  dots+=`<circle cx="${x}" cy="${y}" r="${unit*.36}" fill="${editing?'#087862':color}" stroke="white" stroke-width="${unit*.1}" pointer-events="none"/>`
+ }
+ map.innerHTML=base+(r&&!editing?'<polyline fill="none" stroke="#ee713a" stroke-width="'+unit*.42+'" stroke-linecap="round" stroke-linejoin="round" points="'+r.path.map(i=>nodes[i]).join(' ')+'"/>':'')+lines+labels+dots
+}
+overview();example()
+if(typeof window!=='undefined')window.addEventListener('resize',draw)
+</script></html>
