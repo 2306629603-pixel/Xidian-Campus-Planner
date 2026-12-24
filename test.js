@@ -156,3 +156,17 @@ assert.deepEqual(schedule('A楼',420,'',chain).rows.map(t=>t.id),many.map(t=>t.i
 tasks=many;render();assert.equal($('counter').textContent,'20 / 20')
 console.log('V2.4 OK')
 `)
+eval(src+`
+const jobs=[['B楼',10,512,650],['E楼',15,568,650],['A楼',60,0,1440],['E楼',15,486,638]].map(([place,duration,lo,hi],i)=>({id:i+1,place,duration,lo,hi,after:i===3?[1]:[]}))
+for(const lo of [512,494]){
+ jobs[0].lo=lo
+ const r=schedule('E楼',485,'',jobs,78,650)
+ assert.equal(r.finish,606)
+ assert(Math.abs(r.best-1520.141069553321)<1e-7)
+}
+assert.equal(names.length,35)
+assert.equal(dorms.length,15)
+assert(shortest(0).d.every(Number.isFinite))
+assert(graph.every(row=>row.every(([,d])=>Number.isFinite(d)&&d>0)))
+console.log('V2.4.1 tie and graph OK')
+`)

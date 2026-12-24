@@ -1,4 +1,9 @@
 const MAX_TASKS=20
+// Absolute tolerance in metres, only for route costs, never for deadlines.
+const COST_EPS=1e-7
+function compareCost(a,b){
+ return a>b+COST_EPS?1:b>a+COST_EPS?-1:0
+}
 function dependencyError(tasks){
  const byId=new Map(tasks.map(t=>[t.id,t]))
  const path=[],done=new Set()
@@ -98,22 +103,23 @@ function schedule(start,depart,end,tasks,speed=78,limit=1440,trees=new Map(),dia
  function search(p,time,total,i,mask){
   if(limited)return
   if(large&&++count>160000){limited=true;return}
-  if(time>limit||total>best)return
+  if(time>limit||compareCost(total,best)>0)return
   const next=fixed[i]
   if(next&&time+walk(meters(p,next.place))>next.at)return
   const key=[p,i,mask].join('|'),list=frontier.get(key)||[]
-  if(list.some(([d,t])=>d<=total&&t<=time))return
-  frontier.set(key,list.filter(([d,t])=>d<total||t<time).concat([[total,time]]))
+  if(list.some(([d,t])=>compareCost(d,total)<=0&&t<=time))return
+  frontier.set(key,list.filter(([d,t])=>compareCost(d,total)<0||t<time).concat([[total,time]]))
   if(!next&&mask===(1<<free.length)-1){
    const d=end?meters(p,end):0,done=time+walk(d)
    if(done>limit)return
-   if(total+d<best-1e-7||Math.abs(total+d-best)<1e-7&&done<finish){
+   const cmp=compareCost(total+d,best)
+   if(cmp<0||cmp===0&&done<finish){
     best=total+d;finish=done;rows=stack.slice()
     if(end&&end!==p)rows.push({place:end,title:'抵达终点',begin:done,leave:done,d,wait:0})
    }
    return
   }
-  if(large&&best<Infinity&&total+bound(p,i,mask)>best+1e-7)return
+  if(large&&best<Infinity&&compareCost(total+bound(p,i,mask),best)>0)return
   function add(t,j,bits){
    if(t.after?.some(id=>!stack.some(row=>row.id===id)))return
    const d=meters(p,t.place),arrive=time+walk(d),begin=t.at??Math.max(arrive,t.lo??0),leave=begin+t.duration

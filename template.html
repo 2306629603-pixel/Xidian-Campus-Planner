@@ -28,7 +28,7 @@ dialog{border:0;border-radius:18px;width:min(360px,94vw);color:inherit;padding:2
 #saved div button:first-child{flex:1;text-align:left}
 svg.picking g{opacity:.55;pointer-events:none}
 </style>
-<header><b>西电漫步<small>长安校区</small></b>一日行程　V2.4</header>
+<header><b>西电漫步<small>长安校区</small></b>一日行程　V2.4.1</header>
 <main><article><svg id="map"></svg><nav><button onclick="zoom(.8)">＋</button><button onclick="zoom(1.25)">−</button><button onclick="home()">全图</button><button onclick="focusZone(0)">竹园</button><button onclick="focusZone(1)">海棠</button><button onclick="focusZone(2)">丁香</button><button id="pinMode" onclick="setPicking(!picking)">＋ 自定义选点</button></nav><div id="hint" hidden></div><footer>点地点添加任务 · 拖动平移 <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a></footer></article>
 <aside><section><h2>我的一天 <small id="counter"></small></h2><div><button class="light" onclick="example()">示例</button><button class="light" onclick="conflictExample()">冲突示例</button><button class="light" onclick="tasks=[];render()">清空任务</button></div></section>
 <p>固定日程按时开始，自由任务自动插入。点任务可编辑。</p><div class="grid" onchange="render()"><label>起点<select id="start"></select></label><label>出发时间<input type="time" id="depart" required></label><label >终点<select id="end"></select></label><label>最晚结束（含返程，可选）<input id="limit" type="time"></label></div>
