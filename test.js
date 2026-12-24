@@ -271,3 +271,20 @@ for(const n of ['A楼','B楼','C楼']){
 }
 console.log('V2.5.2 OK')
 `)
+eval(src+`
+for(const bike of [false,true]){
+ for(const time of [720,735,1050,1065]){
+  $('start').value='B楼';$('depart').value='07:30';$('end').value=''
+  tasks=[{place:'B楼',at:time-60,duration:60},{place:'海棠餐厅',after:[1],duration:20}]
+  tasks[0].id=1;tasks[1].id=2
+  for(const enabled of [true,false]){
+   $('peak').checked=enabled;mode(bike)
+   const leg=lastRoute.rows[1]
+   assert.equal(leg.depart,time)
+   assert.equal(!!leg.busy,enabled&&[720,1050].includes(time))
+   assert.equal(map.innerHTML.includes('class="heat"'),!!leg.busy)
+  }
+ }
+}
+console.log('V2.5.3 OK')
+`)
