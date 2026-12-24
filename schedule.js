@@ -1,3 +1,4 @@
+const MAX_TASKS=20
 function dependencyError(tasks){
  const byId=new Map(tasks.map(t=>[t.id,t]))
  const path=[],done=new Set()
@@ -23,6 +24,7 @@ function clockText(t){
 // Minutes from midnight. Fixed appointments keep their order. For the same
 // visited set and location, retain every non-dominated (distance,time) pair.
 function schedule(start,depart,end,tasks,speed=78,limit=1440,trees=new Map(),diagnose=true){
+ if(tasks.length>MAX_TASKS)return {error:"每天最多安排 20 项任务。"}
  const name=t=>t.title?t.title+'（'+t.place+'）':t.place
  if(limit<=depart)return {error:'最晚结束时间须晚于出发时间。仅支持当天行程。'}
  const error=dependencyError(tasks)
@@ -59,9 +61,43 @@ function schedule(start,depart,end,tasks,speed=78,limit=1440,trees=new Map(),dia
   }
   if(longest<t.duration)return {error:name(t)+'需要连续 '+t.duration+' 分钟。扣除路程后，'+clockText(lo)+'–'+clockText(hi)+' 内最长可用 '+longest+' 分钟，还差 '+(t.duration-longest)+' 分钟。请放宽时间范围或调整时长。'}
  }
+ // Prim lower bound on remaining stops; work is bounded for large plans.
+ const large=tasks.length>9,cache=new Map()
+ let count=0,limited=false
+ const places=[...new Set([start,...tasks.map(t=>t.place),...(end?[end]:[])])]
+ const index=new Map(places.map((p,i)=>[p,i]))
+ const dist=places.map(a=>places.map(b=>meters(a,b)))
+ function bound(p,i,mask){
+  const left=[]
+  for(let j=i;j<fixed.length;j++)left.push(index.get(fixed[j].place))
+  for(let k=0;k<free.length;k++)if(!(mask&(1<<k)))left.push(index.get(free[k].place))
+  if(!left.length)return end?meters(p,end):0
+  let first=Infinity,last=end?Infinity:0
+  for(const v of left){
+   first=Math.min(first,dist[index.get(p)][v])
+   if(end)last=Math.min(last,dist[index.get(end)][v])
+  }
+  const key=i*(1<<free.length)+mask
+  if(!cache.has(key)){
+   const root=left.pop(),cost=left.map(v=>dist[root][v])
+   let sum=0
+   while(left.length){
+    let m=0
+    for(let j=1;j<left.length;j++)if(cost[j]<cost[m])m=j
+    sum+=cost[m]
+    const v=left[m]
+    left[m]=left.at(-1);cost[m]=cost.at(-1);left.pop();cost.pop()
+    for(let j=0;j<left.length;j++)cost[j]=Math.min(cost[j],dist[v][left[j]])
+   }
+   cache.set(key,sum)
+  }
+  return first+last+cache.get(key)
+ }
  const frontier=new Map(),stack=[]
  let best=Infinity,finish=Infinity,rows
  function search(p,time,total,i,mask){
+  if(limited)return
+  if(large&&++count>160000){limited=true;return}
   if(time>limit||total>best)return
   const next=fixed[i]
   if(next&&time+walk(meters(p,next.place))>next.at)return
@@ -77,6 +113,7 @@ function schedule(start,depart,end,tasks,speed=78,limit=1440,trees=new Map(),dia
    }
    return
   }
+  if(large&&best<Infinity&&total+bound(p,i,mask)>best+1e-7)return
   function add(t,j,bits){
    if(t.after?.some(id=>!stack.some(row=>row.id===id)))return
    const d=meters(p,t.place),arrive=time+walk(d),begin=t.at??Math.max(arrive,t.lo??0),leave=begin+t.duration
@@ -85,11 +122,25 @@ function schedule(start,depart,end,tasks,speed=78,limit=1440,trees=new Map(),dia
    search(t.place,leave,total+d,j,bits)
    stack.pop()
   }
-  for(let k=0;k<free.length;k++)if(!(mask&(1<<k)))add(free[k],i,mask|(1<<k))
-  if(next)add(next,i+1,mask)
+  const choices=[]
+  for(let k=0;k<free.length;k++)if(!(mask&(1<<k))){
+   const t=free[k],travel=walk(meters(p,t.place))
+   const begin=Math.max(time+travel,t.lo??0),leave=begin+t.duration
+   if(leave>(t.hi??limit))return
+   if(next&&leave+walk(meters(t.place,next.place))>next.at)continue
+   choices.push([t,i,mask|(1<<k),begin-time+Math.min(0,(t.hi??limit)-leave-45)])
+  }
+  if(next)choices.push([next,i+1,mask,next.at-time])
+  choices.sort((a,b)=>a[3]-b[3])
+  for(const [t,j,bits] of choices){
+   add(t,j,bits)
+   if(limited)break
+  }
  }
  search(start,depart,0,0,0)
  if(!rows){
+  if(limited)return {limited:true,error:'搜索达到上限，暂未找到完整方案，尚不能判定无解。可放宽时间或分段规划。'}
+  if(large)return {error:'这些任务无法在当前时间和先后顺序下全部完成。请检查截止时间和前置任务。'}
   if(!diagnose)return {error:true}
   const links=tasks.flatMap(t=>(t.after||[]).map(id=>[tasks.find(x=>x.id===id),t]))
   if(links.length){
@@ -114,5 +165,5 @@ function schedule(start,depart,end,tasks,speed=78,limit=1440,trees=new Map(),dia
   for(let v=stops[t.place];v!==stops[from];v=tree(from).prev[v])part.push(v)
   path.push(...part.reverse());order.push(t.place)
  }
- return {best,finish,path,rows,order}
+ return {best,finish,path,rows,order,limited}
 }

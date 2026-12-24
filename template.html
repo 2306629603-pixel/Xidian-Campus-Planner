@@ -28,13 +28,13 @@ dialog{border:0;border-radius:18px;width:min(360px,94vw);color:inherit;padding:2
 #saved div button:first-child{flex:1;text-align:left}
 svg.picking g{opacity:.55;pointer-events:none}
 </style>
-<header><b>西电漫步<small>长安校区</small></b>一日行程　V2.3</header>
+<header><b>西电漫步<small>长安校区</small></b>一日行程　V2.4</header>
 <main><article><svg id="map"></svg><nav><button onclick="zoom(.8)">＋</button><button onclick="zoom(1.25)">−</button><button onclick="home()">全图</button><button onclick="focusZone(0)">竹园</button><button onclick="focusZone(1)">海棠</button><button onclick="focusZone(2)">丁香</button><button id="pinMode" onclick="setPicking(!picking)">＋ 自定义选点</button></nav><div id="hint" hidden></div><footer>点地点添加任务 · 拖动平移 <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a></footer></article>
-<aside><section><h2>我的一天</h2><div><button class="light" onclick="example()">示例</button><button class="light" onclick="conflictExample()">冲突示例</button><button class="light" onclick="tasks=[];render()">清空任务</button></div></section>
+<aside><section><h2>我的一天 <small id="counter"></small></h2><div><button class="light" onclick="example()">示例</button><button class="light" onclick="conflictExample()">冲突示例</button><button class="light" onclick="tasks=[];render()">清空任务</button></div></section>
 <p>固定日程按时开始，自由任务自动插入。点任务可编辑。</p><div class="grid" onchange="render()"><label>起点<select id="start"></select></label><label>出发时间<input type="time" id="depart" required></label><label >终点<select id="end"></select></label><label>最晚结束（含返程，可选）<input id="limit" type="time"></label></div>
 <div class="group"><section><h3>固定日程</h3><button class="light" onclick="openTask(true)">＋ 添加</button></section><div id="fixed"></div></div>
 <div class="group"><section><h3>自由任务</h3><button class="light" onclick="openTask(false)">＋ 添加</button></section><div id="free"></div></div>
-<button class="primary" onclick="plan();document.getElementById('result').scrollIntoView({block:'nearest'})">规划最短行程</button>
+<button class="primary" onclick="plan();document.getElementById('result').scrollIntoView({block:'nearest'})">规划行程</button>
 <div id="result" aria-live="polite"></div>
 <p>步速按 1.3 米/秒估算，单段向上取整到分钟。圆点代表估算到达位置，不含楼内步行。时间线蓝点代表固定日程，绿点代表自由任务。</p>
 <details id="mine" hidden><summary>我的地点</summary><div id="saved"></div></details>
@@ -168,8 +168,8 @@ function setPicking(on){
 function previewPin(p,q){
  pending={p,q}
  $('pinName').value='';$('favorite').checked=false;$('pinError').textContent=''
- $('pinTask').disabled=tasks.length>=9
- $('snapInfo').textContent='距最近道路约 '+Math.round(q.distance)+' 米，按道路上的紫点规划。'+(q.distance>60?'距离较远，请核对位置。':'')+(tasks.length>=9?'任务已满 9 项。':'')
+ $('pinTask').disabled=tasks.length>=MAX_TASKS
+ $('snapInfo').textContent='距最近道路约 '+Math.round(q.distance)+' 米，按道路上的紫点规划。'+(q.distance>60?'距离较远，请核对位置。':'')+(tasks.length>=MAX_TASKS?'任务已满 20 项。':'')
  draw()
  const span=Math.max(130,q.distance*1.5)
  $('pinPreview').setAttribute('viewBox',[(p[0]+q.point[0])/2-span,(p[1]+q.point[1])/2-span/2,span*2,span].join(' '))
@@ -180,7 +180,7 @@ $('pinForm').onsubmit=e=>{
  e.preventDefault()
  const n=$('pinName').value.trim(),action=e.submitter?.value||'task'
  if(!validName(n))return $('pinError').textContent='请使用不重复的名称，可用中文、字母、数字、空格、括号或短横线。'
- if(action==='task'&&tasks.length>=9)return $('pinError').textContent='最多安排 9 项任务。'
+ if(action==='task'&&tasks.length>=MAX_TASKS)return $('pinError').textContent='最多安排 20 项任务。'
  const {p,q}=pending
  installPin(n,p,q,$('favorite').checked)
  if(pins.get(n).favorite&&!persistPins()){pins.get(n).favorite=false;alert('浏览器无法保存，已改为临时地点。')}
@@ -224,7 +224,7 @@ function removeTask(i){
 }
 function openTask(fixed,place='图书馆',i=-1){
  if(picking)setPicking(false)
- if(i<0&&tasks.length>=9)return alert('最多安排 9 项任务')
+ if(i<0&&tasks.length>=MAX_TASKS)return alert('最多安排 20 项任务')
  if(editing)finish()
  $('period').value=tasks[i]?.period||'any'
  $('lo').value=tasks[i]?.lo?clockText(tasks[i].lo):''
@@ -278,6 +278,7 @@ function example(){
  render();plan()
 }
 function render(){
+ $('counter').textContent=tasks.length+' / '+MAX_TASKS
  lastRoute=null
  pick=[$('start').value,...tasks.map(t=>t.place)]
  for(const type of ['fixed','free']){
@@ -287,7 +288,7 @@ function render(){
    return `<div class="row"><button onclick="openTask(${t.at!=null},null,${i})"><strong>${t.at==null?t.duration+' 分钟':clockText(t.at)+'–'+clockText(t.at+t.duration)}</strong><span>${esc(t.title)} ${t.place}${t.at==null&&t.period!=='any'?'<small>'+clockText(t.lo)+'–'+clockText(t.hi)+' 内完成</small>':''}${t.after?.length?'<small>先完成：'+t.after.map(id=>{const a=tasks.find(x=>x.id===id);return esc(a.title||a.place)}).join('、')+'</small>':''}</span></button><button aria-label="移除任务"  onclick="removeTask(${i})">×</button></div>`
   }).join('')||'<p>'+(type==='fixed'?'添加上课、预约等有开始时间的安排':'添加可随时完成的事，自动寻找空档')+'</p>'
  }
- $('result').innerHTML='<p>点击任务可编辑，点击地图可添加。最多 9 项。</p>'
+ $('result').innerHTML='<p>点击任务可编辑，点击地图可添加。已安排 '+tasks.length+' / 20 项。</p>'
  draw()
 }
 function conflictExample(){
@@ -301,9 +302,9 @@ function plan(){
  render()
  const start=$('start').value,depart=minutes($('depart').value),end=$('end').value
  const r=!Number.isFinite(depart)?{error:'请填写出发时间。'}:!tasks.length?{error:'请先添加日程或任务。'}:schedule(start,depart,end==='back'?start:end,tasks,78,$('limit').value?minutes($('limit').value):1440)
- if(r.error){$('result').innerHTML='<div class="error"><strong>行程无法完成</strong><br>'+esc(r.error)+'</div>';return}
+ if(r.error){$('result').innerHTML='<div class="error"><strong>'+(r.limited?'搜索未完成':'行程无法完成')+'</strong><br>'+esc(r.error)+'</div>';return}
  lastRoute=r
- $('result').innerHTML=`<section class="summary"><b>约 ${Math.round(r.best)} 米</b><small>${clockText(r.finish)} 完成 · ${r.rows.reduce((s,t)=>s+Math.ceil(t.d/78),0)} 分钟步行</small></section><div class="stop edge"><strong>${clockText(depart)}</strong>出发 · ${start}</div>`+r.rows.map(t=>
+ $('result').innerHTML=`${r.limited?'<p>已安排全部任务。搜索达到上限，当前路线未确认是最短路线。</p>':''}<section class="summary"><b>约 ${Math.round(r.best)} 米</b><small>${clockText(r.finish)} 完成 · ${r.rows.reduce((s,t)=>s+Math.ceil(t.d/78),0)} 分钟步行</small></section><div class="stop edge"><strong>${clockText(depart)}</strong>出发 · ${start}</div>`+r.rows.map(t=>
  `<div class="stop ${!t.duration?'edge':t.at==null?'flex':''}"><strong>${clockText(t.begin)}</strong>${t.title?esc(t.title)+' · ':''}${t.place}<small>步行 ${Math.ceil(t.d/78)} 分钟${t.wait?' · 空档 '+t.wait+' 分钟':''}${t.duration?' · '+clockText(t.leave)+' 结束':''}</small></div>`).join('')
  const pts=r.order.flatMap(n=>[nodes[stops[n]],centers[n]]).concat(r.path.map(i=>nodes[i]))
  const [x,y]=[0,1].map(i=>Math.min(...pts.map(p=>p[i])))

@@ -141,3 +141,18 @@ deletePin('图书馆南门')
 assert.equal(pins.size,0)
 console.log('V2.3 OK')
 `)
+eval(src+`
+const many=names.slice(0,20).map((place,i)=>({place,id:i+1,duration:10}))
+for(const end of ['','丁香14号楼']){
+ console.time('20 tasks')
+ const r=schedule('丁香14号楼',420,end,many)
+ console.timeEnd('20 tasks')
+ console.log(r.best,r.limited)
+ assert.equal(new Set(r.rows.filter(t=>t.duration).map(t=>t.id)).size,20)
+}
+assert(schedule('A楼',420,'',many.concat(many[0])).error)
+const chain=many.map((t,i)=>({...t,after:i?[i]:[]}))
+assert.deepEqual(schedule('A楼',420,'',chain).rows.map(t=>t.id),many.map(t=>t.id))
+tasks=many;render();assert.equal($('counter').textContent,'20 / 20')
+console.log('V2.4 OK')
+`)
