@@ -123,11 +123,11 @@ function diningFlows(){
  }
  data.edges.forEach(([a,b],i)=>{
   const near=halls.some(h=>Math.min(...[a,b].map(v=>distance(data.nodes[v],centers[h])))<=90)
-  loadByRoad[i]=data.corridor[i]===1?3:haitang.has(i)||near||counts[i]>=3?2:counts[i]?1:0
+  loadByRoad[i]=data.corridor[i]===1||haitang.has(i)?3:near||counts[i]>=3?2:counts[i]?1:0
  })
 }
 diningFlows()
-const peaks=[[720,750,1],[1080,1110,.9]]
+const peaks=[[720,735,1],[1050,1065,1]]
 function arrivalAt(time,metres,kind,bike,peak,level){
  if(bike&&kind===2)return Infinity
  const base=metres/(bike&&kind===0?240:78)
@@ -139,7 +139,7 @@ function arrivalAt(time,metres,kind,bike,peak,level){
    if(time+left<=a)return time+left
    left-=a-time;time=a
   }
-  const factor=1+k*[0,.25,.55,.9][level]
+  const factor=1+k*[0,.25,.7,2][level]
   if(left*factor<=b-time)return time+left*factor
   left-=(b-time)/factor;time=b
  }

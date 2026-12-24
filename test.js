@@ -174,8 +174,8 @@ eval(src+`
 for(const bike of [false,true])for(const peak of [false,true]){
  $('peak').checked=peak
  mode(bike)
- assert.equal(lastRoute.finish,bike?(peak?1085:1084):(peak?1093:1092))
- assert.equal(lastRoute.rows.some(t=>t.busy),peak)
+ assert.equal(lastRoute.finish,bike?1084:1092)
+ assert.equal(lastRoute.rows.some(t=>t.busy),false)
  assert(lastRoute.rows.every(t=>t.begin===t.depart+t.travel+t.wait))
  assert(lastRoute.rows.every(t=>t.at==null||t.begin===t.at))
  assert(lastRoute.rows.find(t=>t.title==='打印资料').leave<=lastRoute.rows.find(t=>t.title==='交材料').begin)
@@ -191,7 +191,7 @@ assert(data.kinds.includes(2))
 assert.equal(arrivalAt(450,240,0,true,false),451)
 assert.equal(arrivalAt(450,78,1,true,false),451)
 assert.equal(arrivalAt(450,78,2,true,true),Infinity)
-assert.equal(arrivalAt(719,156,1,false,true,3),721.9)
+assert.equal(arrivalAt(719,156,1,false,true,3),723)
 assert.equal(arrivalAt(749,78,1,false,true,0),750)
 for(const [a,b] of peaks)for(const t of [a,b]){
  assert(arrivalAt(t-.1,200,0,true,true,3)<=arrivalAt(t,200,0,true,true,3))
@@ -217,7 +217,7 @@ eval(src+`
 // Exhaustive order check, with and without a deadline, for each new mode.
 for(const [bike,peak] of [[true,false],[false,true],[true,true]]){
  const model=travelModel(bike,peak)
- for(const depart of [447,575,719,725,744,1079,1105]){
+ for(const depart of [447,575,719,725,734,1049,1064]){
   const start='海棠7号楼',end='丁香14号楼'
   const jobs=['图书馆','信远楼','行政楼','B楼'].map((place,id)=>({id,place,duration:8,after:id===2?[1]:[]}))
   jobs[0].lo=depart+14
@@ -251,10 +251,23 @@ assert(loadByRoad.filter(x=>!x).length>900)
 assert(data.corridor.every((c,i)=>c!==1||loadByRoad[i]===3))
 assert.equal(arrivalAt(475,78,0,false,true,3),476)
 assert.equal(arrivalAt(720,78,0,false,true,0),721)
-assert(Math.abs(arrivalAt(749,78,0,false,true,3)-(751-1/1.9))<1e-7)
+assert(Math.abs(arrivalAt(734,78,0,false,true,3)-(736-1/3))<1e-7)
 for(const n of ['A楼','B楼','C楼']){
  const model=travelModel(false,true)
- for(const time of [720,1080])assert(model.leg(n,'海棠餐厅',time).travel>model.leg(n,'海棠餐厅',480).travel)
+ for(const time of [720,1050])assert(model.leg(n,'海棠餐厅',time).travel>model.leg(n,'海棠餐厅',480).travel)
 }
-console.log('V2.5.1 OK')
+for(const [a,b] of [[720,735],[1050,1065]]){
+ assert.equal(arrivalAt(a,78,0,false,true,3),a+3)
+ assert.equal(arrivalAt(a,78,0,false,true,2),a+1.7)
+ assert.equal(arrivalAt(b,78,0,false,true,3),b+1)
+ assert.equal(arrivalAt(a-1,78,0,false,true,3),a)
+ assert(Math.abs(arrivalAt(b-1,78,0,false,true,3)-(b+2/3))<1e-7)
+}
+for(const n of ['A楼','B楼','C楼']){
+ const from=stops[n],{prev}=shortest(from)
+ for(let v=stops['海棠餐厅'];v!==from;v=prev[v])assert.equal(loadByRoad[graph[v].find(([u])=>u===prev[v])[3]],3)
+ const m=travelModel(false,true)
+ console.log(n,[720,735,1050,1065].map(time=>m.leg(n,'海棠餐厅',time).travel))
+}
+console.log('V2.5.2 OK')
 `)
