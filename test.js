@@ -309,3 +309,48 @@ for(let i=0;i<24;i++){
 }
 console.log('Random examples OK')
 `)
+eval(src+`
+const initial=parkingAccess()
+const road=data.edges.findIndex(([a,b],i)=>data.kinds[i]===2&&initial.root[a]===a&&distance(nodes[a],nodes[b])>5)
+assert(road>=0)
+const [a,b]=data.edges[road].map(v=>nodes[v])
+for(const [name,f] of [['林甲',.15],['林乙',.3]]){
+ const p=a.map((x,j)=>x+f*(b[j]-x))
+ installPin(name,p,project(p,road),false)
+}
+rebuild(custom)
+for(const peak of [false,true]){
+ const model=travelModel(true,peak)
+ const jobs=[{place:'林甲',duration:5,id:1},{place:'林乙',duration:7,id:2,after:[1]}]
+ const run=(end,limit=1440)=>schedule('B楼',719,end,jobs,78,limit,new Map(),true,model)
+ const back=run('B楼'),one=run('')
+ const [first,second,last]=back.rows
+ assert(first.ride>0&&first.walk>0&&first.park!=null)
+ assert.equal(first.park,last.pickup)
+ assert.equal(second.ride,0)
+ assert.equal(second.park,null)
+ assert.equal(second.pickup,null)
+ assert(second.walk>0)
+ assert.equal(one.finish,second.leave)
+ assert.equal(back.finish,one.finish+last.travel)
+ assert(run('B楼',back.finish-1).error)
+ assert.equal(run('B楼',back.finish).finish,back.finish)
+ let total=0
+ for(const t of back.rows){
+  let now=t.depart,feet=0
+  for(let j=1;j<t.path.length;j++){
+   const [,d,k,i]=graph[t.path[j-1]].find(e=>e[0]===t.path[j])
+   total+=d
+   if(k)feet+=d
+   now=arrivalAt(now,d,k,!k,peak,loadByRoad[i])
+  }
+  assert(Math.abs(feet-t.walk)<1e-6)
+  assert.equal(Math.ceil(now-t.depart-1e-9),t.travel)
+ }
+ assert(Math.abs(total-back.best)<1e-6)
+ const start=model.leg('林甲','B楼',720,true)
+ assert.equal(start.pickup,first.park)
+ assert.equal(start.path[0],stops['林甲'])
+}
+console.log('V2.7 parking, shared access, deadline and timed replay OK')
+`)

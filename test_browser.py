@@ -12,7 +12,7 @@ with sync_playwright() as pw:
   page.set_default_timeout(4000)
   page.goto(Path(__file__).with_name('index.html').resolve().as_uri())
   loc=page.locator
-  expect(loc('header')).to_contain_text('V2.6.1')
+  expect(loc('header')).to_contain_text('V2.7')
   expect(loc('#peak')).to_be_checked()
   expect(loc('#strategy')).to_contain_text('12:00–12:15、17:30–17:45')
   expect(loc('#result .summary')).to_be_visible()
@@ -122,6 +122,25 @@ with sync_playwright() as pw:
   expect(loc('#mine')).not_to_be_visible()
   press('button[onclick="conflictExample()"]')
   expect(loc('#result')).to_contain_text('7 分钟')
+  page.evaluate('''() => {
+   const i=data.kinds.findIndex((k,i)=>k===2&&data.edges[i].some(u=>graph[u].some(e=>!e[2])))
+   const [a,b]=data.edges[i].map(n=>nodes[n])
+   const p=a.map((x,j)=>(x+b[j])/2)
+   installPin('林间测试',p,project(p,i),false);rebuild(custom);refreshPins()
+   $('start').value='B楼';$('end').value='back';$('depart').value='08:00'
+   tasks=[{id:1,place:'林间测试',duration:5}]
+   mode(true);plan()
+  }''')
+  expect(loc('#result')).to_contain_text('停车后步行')
+  expect(loc('#result')).to_contain_text('取车')
+  expect(loc('#map .parking')).to_have_count(1)
+  press('.leg >> nth=0')
+  expect(loc('#map .walking')).to_have_count(1)
+  expect(loc('#metrics')).to_contain_text('P 停车')
+  press('#next')
+  expect(loc('#metrics')).to_contain_text('P 取车')
+  press('#foot')
+  expect(loc('#map .parking')).to_have_count(0)
   assert not errors,errors
   print(width,height,'OK')
   context.close()

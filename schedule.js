@@ -49,8 +49,8 @@ function schedule(start,depart,end,tasks,speed=78,limit=1440,trees=new Map(),dia
   return {d,travel:walk(d),depart:time}
  }
  if(model?.bike){
-  const first=model.tree(start,depart)
-  for(const place of [...tasks.map(t=>t.place),end])if(place&&!Number.isFinite(first.at[stops[place]]))
+  if(model.access.root[stops[start]]==null)return {error:"起点附近无可用取车点，请改用步行。"}
+  for(const place of [...tasks.map(t=>t.place),end])if(place&&model.access.root[stops[place]]==null)
    return {error:place+'与起点之间没有可用的骑行或推车路线。请改用步行或调整选点。'}
  }
  let prev=start,time=depart,prior
@@ -199,7 +199,13 @@ function schedule(start,depart,end,tasks,speed=78,limit=1440,trees=new Map(),dia
  }
  const path=[stops[start]],order=[start]
  for(const t of rows){
-  const part=[],from=order.at(-1),route=model?model.tree(from,t.depart):tree(from)
+  const from=order.at(-1)
+  if(model?.bike){
+   t.path=model.leg(from,t.place,t.depart,true).path
+   path.push(...t.path.slice(1));order.push(t.place)
+   continue
+  }
+  const part=[],route=model?model.tree(from,t.depart):tree(from)
   for(let v=stops[t.place];v!==stops[from];v=route.prev[v])part.push(v)
   t.path=[stops[from],...part.reverse()]
   path.push(...part);order.push(t.place)

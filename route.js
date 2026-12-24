@@ -149,7 +149,7 @@ function arrivalAt(time,metres,kind,bike,peak,level){
  return time+left
 }
 // FIFO Dijkstra with a binary heap. Store physical distance separately.
-function timedTree(source,depart,bike,peak){
+function timedTree(source,depart,bike,peak,rideOnly=false){
  const n=graph.length,at=new Float64Array(n).fill(Infinity)
  const prev=new Int32Array(n).fill(-1),d=new Float64Array(n),push=new Float64Array(n)
  const heap=[[depart,source]]
@@ -168,6 +168,7 @@ function timedTree(source,depart,bike,peak){
   }
   if(time!==at[u])continue
   for(const [v,len,kind,road] of graph[u]){
+   if(rideOnly&&kind!==0)continue
    const t=arrivalAt(time,len,kind,bike,peak,loadByRoad[road])
    if(!Number.isFinite(t)||t>at[v]||t===at[v]&&d[u]+len>=d[v])continue
    at[v]=t;prev[v]=u;d[v]=d[u]+len
@@ -183,23 +184,73 @@ function timedTree(source,depart,bike,peak){
  }
  return {at,prev,d,push}
 }
+// Multi-source shortest paths give every walk-only node a stable bicycle location.
+// The parent links form a forest, so a shared approach need only be walked once.
+function parkingAccess(){
+ const dist=nodes.map(()=>Infinity),parent=[],root=[],open=[]
+ graph.forEach((links,u)=>{
+  if(links.some(e=>e[2]===0)){dist[u]=0;root[u]=u;open.push(u)}
+ })
+ while(open.length){
+  const u=open.pop()
+  for(const [v,d,k,i] of graph[u]){
+   if(!k||dist[v]<=dist[u]+d)continue
+   dist[v]=dist[u]+d;root[v]=root[u];parent[v]={to:u,d,k,i}
+   open.push(v)
+  }
+ }
+ return {root,parent}
+}
 function travelModel(bike,peak){
- const memo=new Map()
+ const memo=new Map(),access=bike?parkingAccess():null
  let runs=0
- function tree(a,time){
-  const start=stops[a],depart=peak?time:0,key=start+':'+depart
+ function timed(start,time){
+  const depart=peak?time:0,key=start+':'+depart
   if(!memo.has(key)){
    if(memo.size>=160)memo.delete(memo.keys().next().value)
-   memo.set(key,timedTree(start,depart,bike,peak));runs++
+   memo.set(key,timedTree(start,depart,bike,peak,bike));runs++
   }
   return memo.get(key)
  }
- function leg(a,b,time){
-  const t=tree(a,time),v=stops[b],d=t.d[v],push=t.push[v]
-  const duration=t.at[v]-(peak?time:0)
-  const normal=bike?(d-push)/240+push/78:d/78
-  return {d,push,travel:Math.ceil(duration-1e-9),busy:duration>normal+1e-7,depart:time}
+ function tree(a,time){return timed(stops[a],time)}
+ function leg(a,b,time,detail=false){
+  const u=stops[a],v=stops[b]
+  if(!bike){
+   const t=tree(a,time),d=t.d[v],duration=t.at[v]-(peak?time:0)
+   return {d,push:0,travel:Math.ceil(duration-1e-9),busy:duration>d/78+1e-7,depart:time}
+  }
+  const {root,parent}=access,x=root[u],y=root[v]
+  const chain=n=>{
+   const list=[n]
+   while(parent[n]){n=parent[n].to;list.push(n)}
+   return list
+  }
+  const out=chain(u),into=chain(v)
+  if(x===y)while(out.length>1&&into.length>1&&out.at(-2)===into.at(-2)){out.pop();into.pop()}
+  let now=time,walk=0,ride=0,back=0
+  function foot(list,reverse){
+   for(let j=1;j<list.length;j++){
+    const e=parent[list[reverse?list.length-1-j:j-1]]
+    now=arrivalAt(now,e.d,e.k,false,peak,loadByRoad[e.i])
+    walk+=e.d
+   }
+  }
+  foot(out,false);back=walk
+  const middle=[]
+  if(x!==y){
+   const t=timed(x,now)
+   ride=t.d[y]
+   now=peak?t.at[y]:now+t.at[y]
+   if(detail)for(let n=y;n!==x;n=t.prev[n])middle.push(n)
+  }
+  foot(into,true)
+  const duration=now-time
+  const result={d:ride+walk,ride,walk,back,depart:time,travel:Math.ceil(duration-1e-9),
+   busy:duration>ride/240+walk/78+1e-7,
+   pickup:(x!==y||v===y)&&u!==x?x:null,park:(x!==y||u===x)&&v!==y?y:null,
+   parked:v!==y?y:null}
+  if(detail)result.path=out.concat(middle.reverse(),into.reverse().slice(1))
+  return result
  }
- return {leg,tree,bike,peak,get runs(){return runs}}
+ return {leg,tree,bike,peak,access,get runs(){return runs}}
 }
-
