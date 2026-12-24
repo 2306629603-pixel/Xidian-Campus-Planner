@@ -1,5 +1,6 @@
-const src=require('fs').readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0]
-new Function(src)
+const pageSource=require('fs').readFileSync('index.html','utf8').split('<script>')[1].split('</script>')[0]
+const src=pageSource.replace('overview();example()','overview();baselineExample()')
+new Function(pageSource)
 eval(src.split('const $=')[0]+ `
 const names=Object.keys(stops),dist=names.map(n=>shortest(stops[n]).d)
 for(const a of dist)for(const i of Object.values(stops))if(!isFinite(a[i]))throw Error()
@@ -74,7 +75,7 @@ assert.equal(run([job(10,490,500)],500).finish,500)
 assert.equal(run([job(10,1430,1440)],1440).finish,1440)
 assert(run([job(10,490,500)],499).error)
 assert(run([job(10,490,500)],480).error)
-example()
+baselineExample()
 assert(lastRoute.rows.every(t=>t.at!=null||!t.duration||t.begin>=t.lo&&t.leave<=t.hi))
 assert.equal(lastRoute.rows.filter(t=>t.duration).length,tasks.length)
 conflictExample()
@@ -93,7 +94,7 @@ assert.match(run([b,{...a,after:[2]}]).error,/循环/)
 assert.match(run([b,{...a,lo:530}]).error,/先后顺序/)
 assert.match(run([b]).error,/不存在/)
 assert.deepEqual(run([{...a,at:480},{...b,lo:490}]).rows.map(t=>t.begin),[480,490])
-example()
+baselineExample()
 console.log(lastRoute.rows.map(t=>clockText(t.begin)+t.title))
 openTask(false,null,4)
 $('dep'+tasks[5].id).checked=true
@@ -287,4 +288,21 @@ for(const bike of [false,true]){
  }
 }
 console.log('V2.5.3 OK')
+`)
+
+eval(pageSource+`
+for(let i=0;i<24;i++){
+ const home=$('start').value
+ cycling=i%2===0;$('peak').checked=i%4<2
+ example()
+ assert.notEqual($('start').value,home)
+ assert(lastRoute&&lastRoute.finish<=1260)
+ assert.equal(lastRoute.order.at(-1),$('start').value)
+ assert.equal(lastRoute.rows.filter(t=>t.duration).length,tasks.length)
+ assert(lastRoute.rows.every(t=>t.at==null||t.at===t.begin))
+ assert(lastRoute.rows.every(t=>!t.hi||t.begin>=t.lo&&t.leave<=t.hi))
+ const pos=id=>lastRoute.rows.findIndex(t=>t.id===id)
+ assert(pos(tasks[4].id)<pos(tasks[5].id))
+}
+console.log('Random examples OK')
 `)

@@ -33,9 +33,9 @@ svg.picking g{opacity:.55;pointer-events:none}
 #travel label{display:flex;align-items:center;gap:4px;padding:0 6px;color:#245749}
 #travel input{width:15px;height:15px;margin:0;accent-color:#087560}
 </style>
-<header><b>西电漫步<small>长安校区</small></b>一日行程　V2.5.3</header>
+<header><b>西电漫步<small>长安校区</small></b>一日行程　V2.5.4</header>
 <main><article><svg id="map"></svg><nav><button onclick="zoom(.8)">＋</button><button onclick="zoom(1.25)">−</button><button onclick="home()">全图</button><button onclick="focusZone(0)">竹园</button><button onclick="focusZone(1)">海棠</button><button onclick="focusZone(2)">丁香</button><button id="pinMode" onclick="setPicking(!picking)">＋ 自定义选点</button></nav><div id="hint" hidden></div><footer>点地点添加任务 · 拖动平移 <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a></footer></article>
-<aside><section><h2>我的一天 <small id="counter"></small></h2><div><button class="light" onclick="example()">示例</button><button class="light" onclick="conflictExample()">冲突示例</button><button class="light" onclick="tasks=[];render()">清空任务</button></div></section>
+<aside><section><h2>我的一天 <small id="counter"></small></h2><div><button class="light" onclick="example()">换个示例</button><button class="light" onclick="conflictExample()">冲突示例</button><button class="light" onclick="tasks=[];render()">清空任务</button></div></section>
 <div id="travel" style="margin-top:12px"><button id="foot" aria-pressed="true" onclick="mode(false)">步行</button><button id="cycle" aria-pressed="false" onclick="mode(true)">骑行</button><label><input type="checkbox" id="peak" checked autocomplete="off" onchange="mode(cycling)">考虑高峰</label></div><p id="strategy"></p><div class="grid" onchange="render()"><label>起点<select id="start"></select></label><label>出发时间<input type="time" id="depart" required></label><label >终点<select id="end"></select></label><label>最晚结束（含返程，可选）<input id="limit" type="time"></label></div>
 <div class="group"><section><h3>固定日程</h3><button class="light" onclick="openTask(true)">＋ 添加</button></section><div id="fixed"></div></div>
 <div class="group"><section><h3>自由任务</h3><button class="light" onclick="openTask(false)">＋ 添加</button></section><div id="free"></div></div>
@@ -686,7 +686,37 @@ function mode(bike){
  $('cycle').setAttribute('aria-pressed',String(bike))
  if(tasks.length)plan();else render()
 }
+let lastHome=''
 function example(){
+ if(editing)finish()
+ const choose=items=>items[Math.floor(Math.random()*items.length)]
+ const halls=['A楼','B楼','C楼','D楼','E楼','F楼','G楼']
+ for(let attempt=0;attempt<8;attempt++){
+  const home=choose(dorms.filter(n=>n!==lastHome))
+  const morning=choose(halls),afternoon=choose(halls.filter(n=>n!==morning))
+  const [sport,venue]=choose([['羽毛球','远望谷体育馆'],['跑步','北操场'],['足球','南操场']])
+  const at=choose([480,600,620])
+  const pair=choose([['打印资料','信远楼','交材料','行政楼'],['借书','图书馆','读书分享','大学生活动中心'],['领取器材','工程训练中心','小组实验','新综合楼']])
+  const windowTask=(title,place,duration,lo,hi)=>({title,place,duration,at:null,period:'custom',lo,hi})
+  tasks=[
+   {title:choose(['高等数学','大学英语','线性代数']),place:morning,at,duration:100},
+   {title:choose(['离散数学','数据结构','大学物理']),place:afternoon,at:choose([840,870]),duration:100},
+   {title:sport,place:venue,at:choose([1050,1080,1110]),duration:choose([30,45,60])},
+   windowTask('午饭',choose(['海棠餐厅','竹园餐厅','丁香餐厅']),choose([20,30]),690,810),
+   windowTask(pair[0],pair[1],choose([10,15]),480,990),
+   windowTask(pair[2],pair[3],choose([10,20]),810,1020)]
+  if(choose([true,false]))tasks.push(windowTask('晚饭',choose(['海棠餐厅','竹园餐厅','丁香餐厅']),25,1020,1215))
+  for(const t of tasks)t.id=nextId++
+  tasks[5].after=[tasks[4].id]
+  $('start').value=home;$('end').value='back'
+  $('depart').value=clockText(at-choose([40,50,60]))
+  $('limit').value='21:00'
+  plan()
+  if(lastRoute){lastHome=home;return}
+ }
+ baselineExample()
+}
+function baselineExample(){
  if(editing)finish()
  $('limit').value='19:00';$('start').value='丁香14号楼';$('depart').value='07:30';$('end').value='back'
  tasks=[
@@ -717,7 +747,7 @@ function render(){
  draw()
 }
 function conflictExample(){
- example()
+ baselineExample()
  $('limit').value=cycling?'18:01':'18:05'
  plan()
 }
