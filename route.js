@@ -122,8 +122,11 @@ function diningFlows(){
   }
  }
  data.edges.forEach(([a,b],i)=>{
-  const near=halls.some(h=>Math.min(...[a,b].map(v=>distance(data.nodes[v],centers[h])))<=90)
-  loadByRoad[i]=data.corridor[i]===1||haitang.has(i)?3:near||counts[i]>=3?2:counts[i]?1:0
+  const mid=data.nodes[a].map((x,j)=>(x+data.nodes[b][j])/2)
+  const near=halls.some(h=>distance(mid,centers[h])<=90)
+  // 内环北路在本地地图坐标中向东南倾斜。只将北侧通往海棠的车行道路列为重度。
+  const connector=haitang.has(i)&&data.kinds[i]===0&&mid[1]<.516*mid[0]+595
+  loadByRoad[i]=data.corridor[i]===1||connector?3:near||counts[i]>=3?2:counts[i]?1:0
  })
 }
 diningFlows()

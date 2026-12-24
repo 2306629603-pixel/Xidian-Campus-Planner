@@ -9,9 +9,18 @@ ARENA='1434552854'
 DORM9='3866964'
 border=next(([P[x] for x in a] for i,a,t in W if i==CAMPUS),[])
 if len(border)<4 or border[0]!=border[-1]:raise ValueError('校园边界缺失或不闭合，请检查 OSM '+CAMPUS)
-def inside(p):
+def inside(p,border=border):
  x,y=p
  return sum((b>y)!=(d>y) and x<a+(c-a)*(y-b)/(d-b) for (a,b),(c,d) in zip(border,border[1:]))%2
+greens=[[P[z] for z in a] for _,a,t in W if len(a)>3 and a[0]==a[-1] and inside(center(a)) and
+ (t.get('landuse') in ('grass','forest','meadow') or t.get('natural') in ('wood','scrub') or t.get('leisure') in ('park','garden'))]
+def garden_path(u,v):
+ x,y=[(a+b)/2 for a,b in zip(P[u],P[v])]
+ def clearance(a,b,c,d):
+  dx,dy=c-a,d-b
+  r=max(0,min(1,((x-a)*dx+(y-b)*dy)/max(1,dx*dx+dy*dy)))
+  return math.hypot(x-a-r*dx,y-b-r*dy)
+ return any(inside((x,y),g) and all(clearance(*a,*b)>3 for a,b in zip(g,g[1:])) for g in greens)
 G=collections.defaultdict(set)
 road_kind={}
 road_name={}
@@ -23,6 +32,7 @@ for i,a,t in W:
    if inside(P[u]) and inside(P[v]) and inside(center([u,v])) and P[u]!=P[v]:
     G[u].add(v);G[v].add(u)
     kind=2 if t['highway']=='steps' or t.get('bicycle')=='no' else 1 if t['highway'] in ('footway','path','pedestrian') or t.get('bicycle')=='dismount' else 0
+    if kind==1 and not t.get("bicycle") and garden_path(u,v):kind=2
     pair=tuple(sorted((u,v)))
     road_name[pair]=t.get("name","")
     road_kind[pair]=max(kind,road_kind.get(pair,0))

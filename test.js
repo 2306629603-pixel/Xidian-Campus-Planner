@@ -189,6 +189,9 @@ console.timeEnd('20 dynamic')
 assert.equal(res.rows.filter(t=>t.duration).length,20)
 assert.equal(data.edges.length,data.kinds.length)
 assert(data.kinds.includes(2))
+assert(data.kinds.every((k,i)=>!k||data.corridor[i]===1||loadByRoad[i]<3))
+const riding=timedTree(stops['图书馆'],720,true,true)
+assert(Object.values(stops).every(v=>isFinite(riding.at[v])))
 assert.equal(arrivalAt(450,240,0,true,false),451)
 assert.equal(arrivalAt(450,78,1,true,false),451)
 assert.equal(arrivalAt(450,78,2,true,true),Infinity)
@@ -266,7 +269,7 @@ for(const [a,b] of [[720,735],[1050,1065]]){
 }
 for(const n of ['A楼','B楼','C楼']){
  const from=stops[n],{prev}=shortest(from)
- for(let v=stops['海棠餐厅'];v!==from;v=prev[v])assert.equal(loadByRoad[graph[v].find(([u])=>u===prev[v])[3]],3)
+ for(let v=stops['海棠餐厅'];v!==from;v=prev[v])assert(loadByRoad[graph[v].find(([u])=>u===prev[v])[3]]>0)
  const m=travelModel(false,true)
  console.log(n,[720,735,1050,1065].map(time=>m.leg(n,'海棠餐厅',time).travel))
 }
