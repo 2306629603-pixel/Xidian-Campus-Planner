@@ -108,3 +108,36 @@ removeTask(4)
 assert.deepEqual(tasks[4].after,[])
 console.log('V2.2 OK')
 `)
+const memory={}
+const localStorage={getItem:k=>memory[k],setItem:(k,v)=>memory[k]=v}
+eval(src+`
+map.style={};map.classList={toggle(){}}
+$('pinDialog').showModal=()=>{};$('pinDialog').close=()=>{}
+const originalLength=edges.reduce((s,[a,b])=>s+distance(nodes[a],nodes[b]),0)
+function pin(name,action,favorite,k){
+ setPicking(true)
+ const [a,b]=data.edges[0].map(i=>data.nodes[i])
+ const point=a.map((v,i)=>v+k*(b[i]-v))
+ previewPin(point,nearby(point)[0])
+ $('pinName').value=name;$('favorite').checked=favorite
+ $('pinForm').onsubmit({preventDefault(){},submitter:{value:action}})
+}
+pin('图书馆南门','start',true,.2)
+pin('打印店','end',false,.7)
+pin('快递站','task',false,.2)
+assert.equal($('place').value,'快递站')
+assert.equal(stops['图书馆南门'],stops['快递站'])
+assert(edges.every(([a,b])=>a!==b))
+assert(Math.abs(originalLength-edges.reduce((s,[a,b])=>s+distance(nodes[a],nodes[b]),0))<1e-6)
+assert(!validName('打印店')&&!validName('A楼')&&!validName('<script>'))
+assert.equal($('start').value,'图书馆南门')
+assert.equal($('end').value,'打印店')
+tasks=[];$('taskForm').onsubmit({preventDefault(){}});plan()
+assert.deepEqual(lastRoute.order,['图书馆南门','快递站','打印店'])
+`)
+eval(src+`
+assert(pins.has('图书馆南门')&&!pins.has('打印店'))
+deletePin('图书馆南门')
+assert.equal(pins.size,0)
+console.log('V2.3 OK')
+`)

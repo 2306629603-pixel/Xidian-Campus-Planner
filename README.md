@@ -33,3 +33,7 @@ build.py 从 campus.osm 生成 map.js，并把地图、route.js 和 schedule.js 
 ## 地图来源
 
 地图数据 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，按 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。仓库包含去除编辑者元数据的区域快照、筛选后的路网和建筑数据及生成脚本。地图数据与衍生数据库遵循 ODbL 1.0。
+
+## 自定义地点（V2.3）
+
+点击「自定义选点」，在地图上轻点并核对紫色道路落点。命名后可设为起点、终点或添加为任务。拖动地图不会创建地点。默认仅本次使用，勾选收藏后可在同一浏览器的「我的地点」管理。收藏不随网页分享。吸附按直线距离选择现有路段，可能隔墙，未包含选点至道路的距离。

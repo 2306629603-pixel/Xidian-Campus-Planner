@@ -33,7 +33,7 @@ function rebuild(custom={}){
  data.edges.forEach(([a,b],i)=>{
   let last=a
   for(const {t,point,name} of cuts[i].sort((x,y)=>x.t-y.t)){
-   const id=t===0?a:t===1?b:nodes.push(point)-1
+   const id=distance(nodes[last],point)<1e-6?last:distance(nodes[b],point)<1e-6?b:nodes.push(point)-1
    stops[name]=id
    if(last!==id)edges.push([last,id])
    last=id
