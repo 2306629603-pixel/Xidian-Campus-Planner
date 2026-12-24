@@ -201,7 +201,8 @@ function schedule(start,depart,end,tasks,speed=78,limit=1440,trees=new Map(),dia
  for(const t of rows){
   const part=[],from=order.at(-1),route=model?model.tree(from,t.depart):tree(from)
   for(let v=stops[t.place];v!==stops[from];v=route.prev[v])part.push(v)
-  path.push(...part.reverse());order.push(t.place)
+  t.path=[stops[from],...part.reverse()]
+  path.push(...part);order.push(t.place)
  }
  return {best,finish,path,rows,order,limited}
 }

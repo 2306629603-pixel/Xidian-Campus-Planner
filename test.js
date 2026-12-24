@@ -283,7 +283,7 @@ for(const bike of [false,true]){
    const leg=lastRoute.rows[1]
    assert.equal(leg.depart,time)
    assert.equal(!!leg.busy,enabled&&[720,1050].includes(time))
-   assert.equal(map.innerHTML.includes('class="heat"'),!!leg.busy)
+   assert.equal(map.innerHTML.includes('class="heat"'),false)
   }
  }
 }

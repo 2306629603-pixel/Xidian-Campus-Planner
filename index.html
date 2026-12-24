@@ -32,9 +32,24 @@ svg.picking g{opacity:.55;pointer-events:none}
 #travel button[aria-pressed=true]{color:white;background:#087560}
 #travel label{display:flex;align-items:center;gap:4px;padding:0 6px;color:#245749}
 #travel input{width:15px;height:15px;margin:0;accent-color:#087560}
+article{display:flex;flex-direction:column}#map{flex:1;min-height:0;order:1}nav,footer{position:static}nav{padding:8px;order:0}footer{order:3}
+#trip{order:2;background:white;border-radius:14px;margin:5px 12px 8px;padding:10px 14px;box-shadow:0 2px 12px #26423814}
+#trip section{flex-wrap:wrap}#trip section+section{margin-top:6px}#trip button{padding:6px 11px}#trip label{display:flex;align-items:center;gap:3px}
+#trip input{width:15px;height:15px;margin:0;accent-color:#1966dc}#caption{overflow-wrap:anywhere;color:#164e9a}
+#trip #play{background:#1966dc;color:white;min-width:68px}#trip button:disabled{opacity:.35}
+.leg{width:100%;text-align:left;border-radius:0;border-width:0 0 0 2px;display:block;width:calc(100% - 6px)}
+.leg[aria-current=true],.leg:hover{background:#eaf2ff;color:#104da4}
+.leg:after{content:'›';position:absolute;right:6px;top:10px}
+@media(max-width:800px){article{height:clamp(405px,58dvh,620px)}#trip{margin:3px 6px;padding:7px}#trip button{padding:6px 8px;font-size:13px}#caption{font-size:13px}#trip section{gap:5px}nav{padding:5px}}
 </style>
-<header><b>西电漫步<small>长安校区</small></b>一日行程　V2.5.4</header>
-<main><article><svg id="map"></svg><nav><button onclick="zoom(.8)">＋</button><button onclick="zoom(1.25)">−</button><button onclick="home()">全图</button><button onclick="focusZone(0)">竹园</button><button onclick="focusZone(1)">海棠</button><button onclick="focusZone(2)">丁香</button><button id="pinMode" onclick="setPicking(!picking)">＋ 自定义选点</button></nav><div id="hint" hidden></div><footer>点地点添加任务 · 拖动平移 <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a></footer></article>
+<header><b>西电漫步<small>长安校区</small></b>一日行程　V2.6</header>
+<main><article><svg id="map"></svg><nav><button onclick="zoom(.8)">＋</button><button onclick="zoom(1.25)">−</button><button onclick="home()">全图</button><button onclick="focusZone(0)">竹园</button><button onclick="focusZone(1)">海棠</button><button onclick="focusZone(2)">丁香</button><button id="pinMode" onclick="setPicking(!picking)">＋ 自定义选点</button></nav><div id="trip" hidden>
+<section><strong id="caption"></strong><small id="metrics"></small></section>
+<section><div><button id="prev" aria-label="上一段" onclick="setSegment(segment<0?lastRoute.rows.length-1:segment-1)">‹</button>
+<button id="next" aria-label="下一段" onclick="setSegment(segment+1)">›</button>
+<button onclick="setSegment(-1)">全程</button> <button id="play" onclick="playTrip()">▶ 演示</button></div>
+<label><input id="allPins" type="checkbox" onchange="draw()">全部地点</label>
+<label id="heatOption"><input id="heatToggle" type="checkbox" onchange="draw()">高峰图</label></section></div><div id="hint" hidden></div><footer>点地点添加任务 · 拖动平移 <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a></footer></article>
 <aside><section><h2>我的一天 <small id="counter"></small></h2><div><button class="light" onclick="example()">换个示例</button><button class="light" onclick="conflictExample()">冲突示例</button><button class="light" onclick="tasks=[];render()">清空任务</button></div></section>
 <div id="travel" style="margin-top:12px"><button id="foot" aria-pressed="true" onclick="mode(false)">步行</button><button id="cycle" aria-pressed="false" onclick="mode(true)">骑行</button><label><input type="checkbox" id="peak" checked autocomplete="off" onchange="mode(cycling)">考虑高峰</label></div><p id="strategy"></p><div class="grid" onchange="render()"><label>起点<select id="start"></select></label><label>出发时间<input type="time" id="depart" required></label><label >终点<select id="end"></select></label><label>最晚结束（含返程，可选）<input id="limit" type="time"></label></div>
 <div class="group"><section><h3>固定日程</h3><button class="light" onclick="openTask(true)">＋ 添加</button></section><div id="fixed"></div></div>
@@ -465,7 +480,8 @@ function schedule(start,depart,end,tasks,speed=78,limit=1440,trees=new Map(),dia
  for(const t of rows){
   const part=[],from=order.at(-1),route=model?model.tree(from,t.depart):tree(from)
   for(let v=stops[t.place];v!==stops[from];v=route.prev[v])part.push(v)
-  path.push(...part.reverse());order.push(t.place)
+  t.path=[stops[from],...part.reverse()]
+  path.push(...part);order.push(t.place)
  }
  return {best,finish,path,rows,order,limited}
 }
@@ -521,8 +537,9 @@ function save(msg){
  render()
 }
 function edit(){
+ pauseTrip()
  if(picking)setPicking(false)
- editing=true
+ editing=true;$('trip').hidden=true
  $('hint').hidden=$('editor').hidden=false
  $('target').innerHTML=builtins.map(n=>'<option>'+n+'</option>').join('')
  $('target').value=builtins.includes(pick.at(-1))?pick.at(-1):'丁香13号楼';locate()
@@ -572,6 +589,8 @@ function deletePin(n){
  rebuild(custom);refreshPins();render()
 }
 function setPicking(on){
+ pauseTrip()
+ $('trip').hidden=on||!lastRoute
  if(editing)finish()
  picking=on;pending=null
  $('pinMode').textContent=on?'取消选点':'＋ 自定义选点'
@@ -731,6 +750,11 @@ function baselineExample(){
  render();plan()
 }
 function render(){
+ pauseTrip()
+ progress=0;segment=-1
+ $('trip').hidden=true
+ $('heatToggle').checked=false
+ if(lastRoute&&!editing&&!picking){box=[800,730,1870,1660];view()}
  $('peakDetails').hidden=!$('peak').checked
  $('strategy').textContent=(cycling||$('peak').checked?'按最早完成规划。':'按最短距离规划。')+(cycling?'人行道推车，避开楼梯。骑行权限未实测。':'')+($('peak').checked?'12:00–12:15、17:30–17:45 自动考虑就餐高峰。':'')
  $('counter').textContent=tasks.length+' / '+MAX_TASKS
@@ -760,37 +784,115 @@ function plan(){
  const r=!Number.isFinite(depart)?{error:'请填写出发时间。'}:!tasks.length?{error:'请先添加日程或任务。'}:schedule(start,depart,end==='back'?start:end,tasks,78,$('limit').value?minutes($('limit').value):1440,new Map(),true,model)
  if(r.error){$('result').innerHTML='<div class="error"><strong>'+(r.limited?'搜索未完成':'行程无法完成')+'</strong><br>'+esc(r.error)+'</div>';return}
  lastRoute=r
- if(r.rows.some(t=>t.busy))$('strategy').textContent+=' 红橙黄表示高峰影响由重到轻，紫色为行程。'
- $('result').innerHTML=`${r.limited?'<p>已安排全部任务。搜索达到上限，当前方案未确认最优。</p>':''}<section class="summary"><b>约 ${Math.round(r.best)} 米</b><small>${clockText(r.finish)} 完成 · ${r.rows.reduce((s,t)=>s+t.travel,0)} 分钟在途</small></section><div class="stop edge"><strong>${clockText(depart)}</strong>出发 · ${start}</div>`+r.rows.map(t=>
- `<div class="stop ${!t.duration?'edge':t.at==null?'flex':''}"><strong>${clockText(t.begin)}</strong>${t.title?esc(t.title)+' · ':''}${t.place}<small>${cycling?(t.push>0.01?(t.d-t.push<.01?'推车':'骑行含推车'):'骑行'):'步行'} ${t.travel} 分钟${t.busy?' · 途经高峰':''}${t.wait?' · 空档 '+t.wait+' 分钟':''}${t.duration?' · '+clockText(t.leave)+' 结束':''}</small></div>`).join('')
- const pts=r.order.flatMap(n=>[nodes[stops[n]],centers[n]]).concat(r.path.map(i=>nodes[i]))
+ $('heatOption').hidden=!$('peak').checked
+ $('result').innerHTML=`${r.limited?'<p>已安排全部任务。搜索达到上限，当前方案未确认最优。</p>':''}<section class="summary"><b>约 ${Math.round(r.best)} 米</b><small>${clockText(r.finish)} 完成 · ${r.rows.reduce((s,t)=>s+t.travel,0)} 分钟在途</small></section><div class="stop edge"><strong>${clockText(depart)}</strong>出发 · ${start}</div>`+r.rows.map((t,i)=>
+ `<button onclick="fromTimeline(${i})" class="leg stop ${!t.duration?'edge':t.at==null?'flex':''}"><strong>${clockText(t.begin)}</strong>${t.title?esc(t.title)+' · ':''}${t.place}<small>${cycling?(t.push>0.01?(t.d-t.push<.01?'推车':'骑行含推车'):'骑行'):'步行'} ${t.travel} 分钟${t.busy?' · 途经高峰':''}${t.wait?' · 空档 '+t.wait+' 分钟':''}${t.duration?' · '+clockText(t.leave)+' 结束':''}</small></button>`).join('')
+ setSegment(-1)
+}
+let segment=-1,playing=false,progress=0,animation=0
+function pauseTrip(){
+ if(playing)cancelAnimationFrame(animation)
+ playing=false
+ $('play').textContent=progress?'继续':'▶ 演示'
+}
+function setSegment(i,auto=false){
+ if(!lastRoute)return
+ if(!auto)pauseTrip()
+ progress=0
+ segment=Math.max(-1,Math.min(lastRoute.rows.length-1,i))
+ $('allPins').checked=false
+ $('play').textContent=playing?'暂停':'▶ 演示'
+ const r=lastRoute,t=r.rows[segment]
+ const seq=t?r.order.slice(segment,segment+2):r.order
+ const route=t?t.path:r.path
+ $('trip').hidden=false
+ $('prev').disabled=segment===0
+ $('next').disabled=segment===r.rows.length-1
+ $('caption').textContent=t?(segment+1)+' / '+r.rows.length+'　'+seq.join(' → '):'全程 · '+r.rows.length+' 段　'+seq[0]+' → '+seq.at(-1)
+ $('metrics').textContent=t?(t.d?Math.round(t.d)+' 米 · '+t.travel+' 分钟':'同一地点，无需移动')+' · '+clockText(t.depart+t.travel)+' 到达':Math.round(r.best)+' 米 · '+clockText(r.finish)+' 完成'
+ document.querySelectorAll?.('.leg').forEach((el,j)=>el.setAttribute('aria-current',String(j===segment)))
+ const pts=seq.flatMap(n=>[nodes[stops[n]],centers[n]]).concat(route.map(i=>nodes[i]))
  const [x,y]=[0,1].map(i=>Math.min(...pts.map(p=>p[i])))
  const [w,h]=[0,1].map(i=>Math.max(...pts.map(p=>p[i]))-[x,y][i])
- frame([x-160,y-180,w+320,h+335])
+ const pad=Math.max(65,Math.max(w,h)*.16)
+ frame([x-pad,y-pad,w+2*pad,h+2*pad])
 }
+function fromTimeline(i){
+ setSegment(i)
+ if(window.innerWidth<=800)map.parentElement.scrollIntoView({block:'start'})
+}
+// Markers follow arc length along the actual graph edges, including retraced roads.
+function routeLayer(path,unit){
+ const points=path.map(id=>nodes[id])
+ const pts=points.join(' ')
+ let arrows='',sum=0,mark=unit*1.9
+ const length=points.reduce((s,p,i)=>i?s+distance(points[i-1],p):0,0)
+ if(length<mark*2)mark=length/2
+ for(let i=1;i<points.length;i++){
+  const [x,y]=points[i-1],[u,v]=points[i],d=Math.hypot(u-x,v-y)
+  while(d&&mark<=sum+d&&mark<length-unit*.45){
+   const f=(mark-sum)/d
+   arrows+='<path class="direction" d="M-4 -4L1 0L-4 4" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" transform="translate('+(x+(u-x)*f)+' '+(y+(v-y)*f)+') rotate('+Math.atan2(v-y,u-x)*180/Math.PI+') scale('+unit/15+')"/>'
+   mark+=unit*4
+  }
+  sum+=d
+ }
+ const line=(color,w)=>'<polyline fill="none" stroke="'+color+'" stroke-width="'+unit*w+'" stroke-linecap="round" stroke-linejoin="round" points="'+pts+'"/>'
+ return '<g pointer-events="none">'+line('white',.91)+line('#1966dc',.68)+arrows+'</g>'
+}
+function moveDot(){
+ const el=map.querySelector?.('polyline')
+ if(!el||!lastRoute||segment<0)return
+ const len=el.getTotalLength(),[x,y]=nodes[lastRoute.rows[segment].path[0]]
+ const point=len?el.getPointAtLength(progress*len):{x,y}
+ $('runner').setAttribute('transform','translate('+point.x+' '+point.y+')')
+}
+function playTrip(){
+ if(playing){pauseTrip();return}
+ if(!lastRoute)return
+ playing=true
+ if(segment<0||progress>=1)setSegment(0,true)
+ else{ $('play').textContent='暂停';draw() }
+ let last=performance.now()
+ function step(now){
+  if(!playing)return
+  const duration=Math.max(1200,Math.min(5000,lastRoute.rows[segment].d*4))
+  progress=Math.min(1,progress+Math.max(0,now-last)/duration)
+  last=now;moveDot()
+  if(progress===1){
+   if(segment===lastRoute.rows.length-1){pauseTrip();$('play').textContent='重播';return}
+   setSegment(segment+1,true)
+  }
+  animation=requestAnimationFrame(step)
+ }
+ animation=requestAnimationFrame(step)
+}
+
 const hotLayer=[1,2,3].map(level=>{
  const d=data.edges.map(([a,b],i)=>loadByRoad[i]===level?'M'+data.nodes[a]+'L'+data.nodes[b]:'').join('')
  return `<path class="heat" d="${d}" stroke="${['','#e8b835','#ed8320','#cf263b'][level]}" stroke-width="${5+level*2}" fill="none" stroke-linecap="round"/>`
 }).join('')
 function draw(){
- const r=lastRoute,seq=r?r.order:pick
- const unit=Math.min(34,Math.max(10,15/(map.getScreenCTM?.()?.a||.6)))
+ const r=lastRoute,leg=r?.rows[segment],seq=leg?r.order.slice(segment,segment+2):r?r.order:pick
+ const focus=r&&!editing&&!picking&&!$('allPins').checked
+ const unit=focus?13/(map.getScreenCTM?.()?.a||.6):Math.min(34,Math.max(10,15/(map.getScreenCTM?.()?.a||.6)))
  let lines='',labels='',dots=''
  const used=[]
- for(const n of new Set([...seq,...names])){
+ for(const n of new Set(focus?seq:[...seq,...names])){
   const [x,y]=nodes[stops[n]], [cx,cy]=centers[n],j=seq.indexOf(n),dorm=dorms.includes(n)
   const active=editing?$('target').value===n:j>=0
   if(editing&&!active)continue
   const title=dorm&&unit>20&&!active?n.slice(2,-1):n
-  const label=(j>=0&&!editing&&!picking?seq.flatMap((v,i)=>v===n?[i+1]:[]).join('/')+' · ':'')+title
+  const label=(j>=0&&!editing&&!picking?seq.flatMap((v,i)=>v===n?[i+1+(leg?segment:0)]:[]).join('/')+' · ':'')+title
   const w=unit*(label.replace(/[0-9A-Z ·]/g,'').length+.61*(label.match(/[0-9A-Z ·]/g)||[]).length+.95),h=unit*1.55
   let tx=cx,ty=cy
   for(const k of [0,-1,1,-2,2,-3,3,-4,4]){
    ty=cy+k*h*1.1
+   if(focus&&Math.abs(tx-x)<w/2+unit&&Math.abs(ty-y)<h)continue
    if(!used.some(([a,b,c])=>Math.abs(a-tx)<(w+c)/2+unit*.15&&Math.abs(b-ty)<h*1.05))break
   }
   used.push([tx,ty,w])
-  const color=active?'#d95823':pins.has(n)?'#6a409b':dorm?'#335697':'#14685a'
+  const color=active&&r?'#154894':active?'#d95823':pins.has(n)?'#6a409b':dorm?'#335697':'#14685a'
   lines+=`<path d="M${x},${y}L${tx},${ty}" stroke="${color}" stroke-width="${unit*.1}" stroke-dasharray="${unit*.2} ${unit*.12}"/>`
   labels+=`<g onclick="if(!editing&&!picking)toggle('${n}')" transform="translate(${tx} ${ty})"><title>${n}</title><rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="${unit*.45}" fill="${active?color:dorm?'#e9f1ff':'white'}" stroke="${color}" stroke-width="${unit*.055}"/><text text-anchor="middle" y="${unit*.35}" font-size="${unit}" fill="${active?'white':color}">${label}</text></g>`
   dots+=`<circle cx="${x}" cy="${y}" r="${unit*.36}" fill="${editing?'#087862':color}" stroke="white" stroke-width="${unit*.1}" pointer-events="none"/>`
@@ -799,8 +901,10 @@ function draw(){
   const {p,q}=pending
   dots=`<path d="M${p} L${q.point}" stroke="#6a409b" stroke-width="4" stroke-dasharray="8 5"/><circle cx="${q.point[0]}" cy="${q.point[1]}" r="${unit*.6}" fill="#6a409b" stroke="white" stroke-width="3"/>`
  }
- const affected=$('peak').checked&&r?.rows.some(t=>t.busy)
- map.innerHTML=base+(affected&&!editing&&!picking?hotLayer:'')+(r&&!editing&&!picking?'<polyline fill="none" stroke="'+(affected?'#6640bf':'#ee713a')+'" stroke-width="'+unit*.42+'" stroke-linecap="round" stroke-linejoin="round" points="'+r.path.map(i=>nodes[i]).join(' ')+'"/>':'')+lines+labels+dots
+ const show=r&&!editing&&!picking
+ const runner=show&&leg&&(playing||progress)?`<g id="runner" pointer-events="none"><circle r="${unit*.97}" fill="#1765d9" opacity=".22"/><circle r="${unit*.58}" fill="#073678" stroke="white" stroke-width="${unit*.22}"/></g>`:''
+ map.innerHTML=base+(show&&$('peak').checked&&$('heatToggle').checked?hotLayer:'')+(show?routeLayer(leg?leg.path:r.path,unit):'')+lines+labels+dots+runner
+ if(runner)moveDot()
 }
 overview();example()
 if(typeof window!=='undefined')window.addEventListener('resize',draw)

@@ -12,10 +12,21 @@ with sync_playwright() as pw:
   page.set_default_timeout(4000)
   page.goto(Path(__file__).with_name('index.html').resolve().as_uri())
   loc=page.locator
-  expect(loc('header')).to_contain_text('V2.5.4')
+  expect(loc('header')).to_contain_text('V2.6')
   expect(loc('#peak')).to_be_checked()
   expect(loc('#strategy')).to_contain_text('12:00–12:15、17:30–17:45')
   expect(loc('#result .summary')).to_be_visible()
+  page.evaluate('''() => {
+   $('start').value='B楼';$('end').value='back';$('depart').value='08:00'
+   tasks=[{id:1,place:'B楼',duration:10},{id:2,place:'海棠餐厅',duration:15,after:[1]}]
+   plan()
+  }''')
+  assert page.evaluate('lastRoute.rows.length===3 && lastRoute.rows[0].path.length===1 && JSON.stringify(lastRoute.path)===JSON.stringify([lastRoute.path[0],...lastRoute.rows.flatMap(r=>r.path.slice(1))])')
+  loc('#play').click()
+  expect(loc('#metrics')).to_contain_text('无需移动')
+  expect(loc('#play')).to_have_text('重播',timeout=14000)
+  expect(loc('#next')).to_be_disabled()
+  page.reload()
   previous=loc('#start').input_value()
   loc('button[onclick="example()"]').click()
   assert loc('#start').input_value()!=previous
@@ -24,6 +35,26 @@ with sync_playwright() as pw:
   def press(selector):
    button=loc(selector)
    button.tap() if touch else button.click()
+  assert 1<loc('#map g[onclick]').count()<35
+  assert loc('#map .direction').count()>0
+  press('#allPins')
+  expect(loc('#map g[onclick]')).to_have_count(35)
+  press('.leg >> nth=0')
+  expect(loc('#prev')).to_be_disabled()
+  press('#next')
+  expect(loc('.leg').nth(1)).to_have_attribute('aria-current','true')
+  press('#prev')
+  press('#play')
+  expect(loc('#runner')).to_be_visible()
+  initial=loc('#runner').get_attribute('transform')
+  page.wait_for_timeout(180)
+  assert initial!=loc('#runner').get_attribute('transform')
+  press('#play')
+  expect(loc('#play')).to_have_text('继续')
+  press('#play')
+  expect(loc('#play')).to_have_text('暂停')
+  press('button[onclick="setSegment(-1)"]')
+  expect(loc('#runner')).to_have_count(0)
   press('#cycle')
   expect(loc('#result .summary')).to_be_visible()
   expect(loc('#result')).to_contain_text('骑行')
@@ -45,6 +76,8 @@ with sync_playwright() as pw:
   press('#taskForm .primary')
   press('aside .primary')
   expect(loc('#result')).to_contain_text('16 分钟 · 途经高峰')
+  expect(loc('#map .heat')).to_have_count(0)
+  press('#heatToggle')
   expect(loc('#map .heat')).to_have_count(3)
   press('#peak')
   expect(loc('#result')).to_contain_text('步行 11 分钟')
