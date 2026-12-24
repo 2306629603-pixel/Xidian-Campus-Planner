@@ -174,7 +174,7 @@ eval(src+`
 for(const bike of [false,true])for(const peak of [false,true]){
  $('peak').checked=peak
  mode(bike)
- assert.equal(lastRoute.finish,bike?(peak?1085:1084):(peak?1096:1092))
+ assert.equal(lastRoute.finish,bike?(peak?1085:1084):(peak?1093:1092))
  assert.equal(lastRoute.rows.some(t=>t.busy),peak)
  assert(lastRoute.rows.every(t=>t.begin===t.depart+t.travel+t.wait))
  assert(lastRoute.rows.every(t=>t.at==null||t.begin===t.at))
@@ -191,20 +191,20 @@ assert(data.kinds.includes(2))
 assert.equal(arrivalAt(450,240,0,true,false),451)
 assert.equal(arrivalAt(450,78,1,true,false),451)
 assert.equal(arrivalAt(450,78,2,true,true),Infinity)
-assert.equal(arrivalAt(449,156,1,false,true),451.5)
-assert.equal(arrivalAt(479,130,1,false,true),481)
+assert.equal(arrivalAt(719,156,1,false,true,3),721.9)
+assert.equal(arrivalAt(749,78,1,false,true,0),750)
 for(const [a,b] of peaks)for(const t of [a,b]){
- assert(arrivalAt(t-.1,200,0,true,true)<=arrivalAt(t,200,0,true,true))
+ assert(arrivalAt(t-.1,200,0,true,true,3)<=arrivalAt(t,200,0,true,true,3))
 }
 for(const bike of [true,false])for(const peak of [true,false]){
- const t=timedTree(stops['图书馆'],475,bike,peak)
+ const t=timedTree(stops['图书馆'],725,bike,peak)
  let hasPush=false
  for(const [u,links] of graph.entries()){
-  for(const [v,d,k] of links){
-   assert(t.at[v]<=arrivalAt(t.at[u],d,k,bike,peak)+1e-7)
+  for(const [v,d,k,i] of links){
+   assert(t.at[v]<=arrivalAt(t.at[u],d,k,bike,peak,loadByRoad[i])+1e-7)
    if(t.prev[v]===u){
     assert(!bike||k!==2)
-    assert(Math.abs(t.at[v]-arrivalAt(t.at[u],d,k,bike,peak))<1e-7)
+    assert(Math.abs(t.at[v]-arrivalAt(t.at[u],d,k,bike,peak,loadByRoad[i]))<1e-7)
     if(bike&&k===1&&t.push[v]>0)hasPush=true
    }
   }
@@ -217,7 +217,7 @@ eval(src+`
 // Exhaustive order check, with and without a deadline, for each new mode.
 for(const [bike,peak] of [[true,false],[false,true],[true,true]]){
  const model=travelModel(bike,peak)
- for(const depart of [447,475,575,689,744,1047,1105]){
+ for(const depart of [447,575,719,725,744,1079,1105]){
   const start='海棠7号楼',end='丁香14号楼'
   const jobs=['图书馆','信远楼','行政楼','B楼'].map((place,id)=>({id,place,duration:8,after:id===2?[1]:[]}))
   jobs[0].lo=depart+14
@@ -243,4 +243,18 @@ for(const [bike,peak] of [[true,false],[false,true],[true,true]]){
  }
 }
 console.log('42 timed schedule comparisons OK')
+`)
+
+eval(src+`
+assert.equal(loadByRoad.length,data.edges.length)
+assert(loadByRoad.filter(x=>!x).length>900)
+assert(data.corridor.every((c,i)=>c!==1||loadByRoad[i]===3))
+assert.equal(arrivalAt(475,78,0,false,true,3),476)
+assert.equal(arrivalAt(720,78,0,false,true,0),721)
+assert(Math.abs(arrivalAt(749,78,0,false,true,3)-(751-1/1.9))<1e-7)
+for(const n of ['A楼','B楼','C楼']){
+ const model=travelModel(false,true)
+ for(const time of [720,1080])assert(model.leg(n,'海棠餐厅',time).travel>model.leg(n,'海棠餐厅',480).travel)
+}
+console.log('V2.5.1 OK')
 `)

@@ -22,6 +22,7 @@ if(lane>=0)for(const num of [14,15]){
  defaults[n]=project(centers[n],lane)
 }
 // Always rebuild from the original roads so moving a pin leaves no stale splits.
+const loadByRoad=new Uint8Array(data.edges.length)
 function rebuild(custom={}){
  nodes.splice(0,nodes.length,...data.nodes)
  edges.length=0
@@ -35,16 +36,16 @@ function rebuild(custom={}){
   for(const {t,point,name} of cuts[i].sort((x,y)=>x.t-y.t)){
    const id=distance(nodes[last],point)<1e-6?last:distance(nodes[b],point)<1e-6?b:nodes.push(point)-1
    stops[name]=id
-   if(last!==id)edges.push([last,id,data.kinds[i]])
+   if(last!==id)edges.push([last,id,data.kinds[i],i])
    last=id
   }
-  if(last!==b)edges.push([last,b,data.kinds[i]])
+  if(last!==b)edges.push([last,b,data.kinds[i],i])
  })
  graph.length=0
  for(const p of nodes)graph.push([])
- for(const [a,b,kind] of edges){
+ for(const [a,b,kind,i] of edges){
   const d=distance(nodes[a],nodes[b])
-  graph[a].push([b,d,kind]);graph[b].push([a,d,kind])
+  graph[a].push([b,d,kind,i]);graph[b].push([a,d,kind,i])
  }
 }
 rebuild()
@@ -104,11 +105,33 @@ function solve(names,end='',manual=false){
 
 // Simulated intervals [start,end), in minutes. Integrate speed at every
 // boundary: a later departure can never overtake an earlier one (FIFO).
-const peaks=[[450,480,1.5],[580,610,1.3],[690,750,1.6],[1050,1110,1.4]]
-function arrivalAt(time,metres,kind,bike,peak){
+// Reference student flows use default pins; personal edits never move the hotspots.
+function diningFlows(){
+ const halls=['海棠餐厅','丁香餐厅','竹园餐厅']
+ const counts=new Uint8Array(data.edges.length),haitang=new Set()
+ for(const building of ['A楼','B楼','C楼','D楼','E楼','F楼','G楼','信远楼']){
+  const from=stops[building],{prev,d}=shortest(from)
+  for(const hall of halls){
+   const abc=hall==='海棠餐厅'&&['A楼','B楼','C楼'].includes(building)
+   if(!abc&&d[stops[hall]]>950)continue
+   for(let v=stops[hall];v!==from;v=prev[v]){
+    const i=graph[v].find(([u])=>u===prev[v])[3]
+    counts[i]++
+    if(abc)haitang.add(i)
+   }
+  }
+ }
+ data.edges.forEach(([a,b],i)=>{
+  const near=halls.some(h=>Math.min(...[a,b].map(v=>distance(data.nodes[v],centers[h])))<=90)
+  loadByRoad[i]=data.corridor[i]===1?3:haitang.has(i)||near||counts[i]>=3?2:counts[i]?1:0
+ })
+}
+diningFlows()
+const peaks=[[720,750,1],[1080,1110,.9]]
+function arrivalAt(time,metres,kind,bike,peak,level){
  if(bike&&kind===2)return Infinity
  const base=metres/(bike&&kind===0?240:78)
- if(!peak||time>=1110)return time+base
+ if(!peak||!level||time>=peaks.at(-1)[1])return time+base
  let left=base
  for(const [a,b,k] of peaks){
   if(time>=b)continue
@@ -116,7 +139,7 @@ function arrivalAt(time,metres,kind,bike,peak){
    if(time+left<=a)return time+left
    left-=a-time;time=a
   }
-  const factor=kind===1?k:1+(k-1)*.65
+  const factor=1+k*[0,.25,.55,.9][level]
   if(left*factor<=b-time)return time+left*factor
   left-=(b-time)/factor;time=b
  }
@@ -141,8 +164,8 @@ function timedTree(source,depart,bike,peak){
    heap[i]=tail
   }
   if(time!==at[u])continue
-  for(const [v,len,kind] of graph[u]){
-   const t=arrivalAt(time,len,kind,bike,peak)
+  for(const [v,len,kind,road] of graph[u]){
+   const t=arrivalAt(time,len,kind,bike,peak,loadByRoad[road])
    if(!Number.isFinite(t)||t>at[v]||t===at[v]&&d[u]+len>=d[v])continue
    at[v]=t;prev[v]=u;d[v]=d[u]+len
    push[v]=push[u]+(bike&&kind===1?len:0)
@@ -176,3 +199,4 @@ function travelModel(bike,peak){
  }
  return {leg,tree,bike,peak,get runs(){return runs}}
 }
+

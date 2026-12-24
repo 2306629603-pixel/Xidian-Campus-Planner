@@ -14,6 +14,7 @@ def inside(p):
  return sum((b>y)!=(d>y) and x<a+(c-a)*(y-b)/(d-b) for (a,b),(c,d) in zip(border,border[1:]))%2
 G=collections.defaultdict(set)
 road_kind={}
+road_name={}
 areas=[];places={}
 required=set('图书馆 丁香餐厅 竹园餐厅 海棠餐厅 A楼 B楼 C楼 D楼 E楼 F楼 G楼 信远楼 行政楼 北操场 南操场 网安大楼 新综合楼 大学生活动中心 工程训练中心'.split())
 for i,a,t in W:
@@ -23,6 +24,7 @@ for i,a,t in W:
     G[u].add(v);G[v].add(u)
     kind=2 if t['highway']=='steps' or t.get('bicycle')=='no' else 1 if t['highway'] in ('footway','path','pedestrian') or t.get('bicycle')=='dismount' else 0
     pair=tuple(sorted((u,v)))
+    road_name[pair]=t.get("name","")
     road_kind[pair]=max(kind,road_kind.get(pair,0))
  if not inside(center(a)) or i==CAMPUS:continue
  kind='water' if t.get('natural')=='water' else 'green' if 'leisure' in t or t.get('landuse') in ('grass','forest') else 'block' if 'building' in t else ''
@@ -78,7 +80,15 @@ if missing or len(centers)!=35 or sum(n.endswith('号楼') for n in centers)!=15
 for u,v in edges:
  d=math.dist(P[nodes[u]],P[nodes[v]])
  if not math.isfinite(d) or d<=0:raise ValueError(f'无效道路权值 {u}–{v}')
-open('map.js','w',encoding='utf8').write('const data='+json.dumps(dict(border=border,areas=areas,nodes=[P[u] for u in nodes],edges=edges,kinds=[road_kind[nodes[u],nodes[v]] for u,v in edges],centers=centers),ensure_ascii=False))
+# Only the teaching-area portions of the northern roads, not the whole rings.
+corridor=[]
+for u,v in edges:
+ a,b=nodes[u],nodes[v]
+ x,y=center([a,b])
+ name=road_name[a,b]
+ corridor.append(1 if name=='内环北路' and x<=1816 else 2 if name=='外环北路' and 1447<=x<=1917 else 0)
+if not all(k in corridor for k in (1,2)):raise ValueError('未找到 ABC 楼北侧的内外环路段')
+open('map.js','w',encoding='utf8').write('const data='+json.dumps(dict(border=border,areas=areas,nodes=[P[u] for u in nodes],edges=edges,corridor=corridor,kinds=[road_kind[nodes[u],nodes[v]] for u,v in edges],centers=centers),ensure_ascii=False))
 from pathlib import Path
 def read(f):return Path(f).read_text(encoding='utf-8-sig')
 Path('index.html').write_text(read('template.html').replace('/*DATA*/',read('map.js')+'\n'+read('route.js')+'\n'+read('schedule.js')),encoding='utf8')
