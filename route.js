@@ -35,16 +35,16 @@ function rebuild(custom={}){
   for(const {t,point,name} of cuts[i].sort((x,y)=>x.t-y.t)){
    const id=distance(nodes[last],point)<1e-6?last:distance(nodes[b],point)<1e-6?b:nodes.push(point)-1
    stops[name]=id
-   if(last!==id)edges.push([last,id])
+   if(last!==id)edges.push([last,id,data.kinds[i]])
    last=id
   }
-  if(last!==b)edges.push([last,b])
+  if(last!==b)edges.push([last,b,data.kinds[i]])
  })
  graph.length=0
  for(const p of nodes)graph.push([])
- for(const [a,b] of edges){
+ for(const [a,b,kind] of edges){
   const d=distance(nodes[a],nodes[b])
-  graph[a].push([b,d]);graph[b].push([a,d])
+  graph[a].push([b,d,kind]);graph[b].push([a,d,kind])
  }
 }
 rebuild()
@@ -100,4 +100,79 @@ function solve(names,end='',manual=false){
   path.push(...part.reverse())
  }
  return {best,path,legs,order:order.map(i=>visits[i])}
+}
+
+// Simulated intervals [start,end), in minutes. Integrate speed at every
+// boundary: a later departure can never overtake an earlier one (FIFO).
+const peaks=[[450,480,1.5],[580,610,1.3],[690,750,1.6],[1050,1110,1.4]]
+function arrivalAt(time,metres,kind,bike,peak){
+ if(bike&&kind===2)return Infinity
+ const base=metres/(bike&&kind===0?240:78)
+ if(!peak||time>=1110)return time+base
+ let left=base
+ for(const [a,b,k] of peaks){
+  if(time>=b)continue
+  if(time<a){
+   if(time+left<=a)return time+left
+   left-=a-time;time=a
+  }
+  const factor=kind===1?k:1+(k-1)*.65
+  if(left*factor<=b-time)return time+left*factor
+  left-=(b-time)/factor;time=b
+ }
+ return time+left
+}
+// FIFO Dijkstra with a binary heap. Store physical distance separately.
+function timedTree(source,depart,bike,peak){
+ const n=graph.length,at=new Float64Array(n).fill(Infinity)
+ const prev=new Int32Array(n).fill(-1),d=new Float64Array(n),push=new Float64Array(n)
+ const heap=[[depart,source]]
+ at[source]=depart
+ while(heap.length){
+  const [time,u]=heap[0],tail=heap.pop()
+  if(heap.length){
+   let i=0
+   while(i*2+1<heap.length){
+    let j=i*2+1
+    if(j+1<heap.length&&heap[j+1][0]<heap[j][0])j++
+    if(heap[j][0]>=tail[0])break
+    heap[i]=heap[j];i=j
+   }
+   heap[i]=tail
+  }
+  if(time!==at[u])continue
+  for(const [v,len,kind] of graph[u]){
+   const t=arrivalAt(time,len,kind,bike,peak)
+   if(!Number.isFinite(t)||t>at[v]||t===at[v]&&d[u]+len>=d[v])continue
+   at[v]=t;prev[v]=u;d[v]=d[u]+len
+   push[v]=push[u]+(bike&&kind===1?len:0)
+   let i=heap.length
+   while(i>0){
+    const parent=(i-1)>>1
+    if(heap[parent][0]<=t)break
+    heap[i]=heap[parent];i=parent
+   }
+   heap[i]=[t,v]
+  }
+ }
+ return {at,prev,d,push}
+}
+function travelModel(bike,peak){
+ const memo=new Map()
+ let runs=0
+ function tree(a,time){
+  const start=stops[a],depart=peak?time:0,key=start+':'+depart
+  if(!memo.has(key)){
+   if(memo.size>=160)memo.delete(memo.keys().next().value)
+   memo.set(key,timedTree(start,depart,bike,peak));runs++
+  }
+  return memo.get(key)
+ }
+ function leg(a,b,time){
+  const t=tree(a,time),v=stops[b],d=t.d[v],push=t.push[v]
+  const duration=t.at[v]-(peak?time:0)
+  const normal=bike?(d-push)/240+push/78:d/78
+  return {d,push,travel:Math.ceil(duration-1e-9),busy:duration>normal+1e-7,depart:time}
+ }
+ return {leg,tree,bike,peak,get runs(){return runs}}
 }

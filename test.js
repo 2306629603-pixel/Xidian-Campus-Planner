@@ -170,3 +170,77 @@ assert(shortest(0).d.every(Number.isFinite))
 assert(graph.every(row=>row.every(([,d])=>Number.isFinite(d)&&d>0)))
 console.log('V2.4.1 tie and graph OK')
 `)
+eval(src+`
+for(const bike of [false,true])for(const peak of [false,true]){
+ $('peak').checked=peak
+ mode(bike)
+ assert.equal(lastRoute.finish,bike?(peak?1085:1084):(peak?1096:1092))
+ assert.equal(lastRoute.rows.some(t=>t.busy),peak)
+ assert(lastRoute.rows.every(t=>t.begin===t.depart+t.travel+t.wait))
+ assert(lastRoute.rows.every(t=>t.at==null||t.begin===t.at))
+ assert(lastRoute.rows.find(t=>t.title==='打印资料').leave<=lastRoute.rows.find(t=>t.title==='交材料').begin)
+}
+const many=names.slice(0,20).map((place,i)=>({id:i+1,place,duration:10}))
+const m=travelModel(true,true)
+console.time('20 dynamic')
+const res=schedule('A楼',420,'A楼',many,78,1440,new Map(),true,m)
+console.timeEnd('20 dynamic')
+assert.equal(res.rows.filter(t=>t.duration).length,20)
+assert.equal(data.edges.length,data.kinds.length)
+assert(data.kinds.includes(2))
+assert.equal(arrivalAt(450,240,0,true,false),451)
+assert.equal(arrivalAt(450,78,1,true,false),451)
+assert.equal(arrivalAt(450,78,2,true,true),Infinity)
+assert.equal(arrivalAt(449,156,1,false,true),451.5)
+assert.equal(arrivalAt(479,130,1,false,true),481)
+for(const [a,b] of peaks)for(const t of [a,b]){
+ assert(arrivalAt(t-.1,200,0,true,true)<=arrivalAt(t,200,0,true,true))
+}
+for(const bike of [true,false])for(const peak of [true,false]){
+ const t=timedTree(stops['图书馆'],475,bike,peak)
+ let hasPush=false
+ for(const [u,links] of graph.entries()){
+  for(const [v,d,k] of links){
+   assert(t.at[v]<=arrivalAt(t.at[u],d,k,bike,peak)+1e-7)
+   if(t.prev[v]===u){
+    assert(!bike||k!==2)
+    assert(Math.abs(t.at[v]-arrivalAt(t.at[u],d,k,bike,peak))<1e-7)
+    if(bike&&k===1&&t.push[v]>0)hasPush=true
+   }
+  }
+ }
+ if(bike)assert(hasPush)
+}
+console.log('V2.5 OK')
+`)
+eval(src+`
+// Exhaustive order check, with and without a deadline, for each new mode.
+for(const [bike,peak] of [[true,false],[false,true],[true,true]]){
+ const model=travelModel(bike,peak)
+ for(const depart of [447,475,575,689,744,1047,1105]){
+  const start='海棠7号楼',end='丁香14号楼'
+  const jobs=['图书馆','信远楼','行政楼','B楼'].map((place,id)=>({id,place,duration:8,after:id===2?[1]:[]}))
+  jobs[0].lo=depart+14
+  jobs[3].at=depart+45
+  let earliest=Infinity
+  function enumerate(p,time,left){
+   if(!left.length){
+    earliest=Math.min(earliest,time+model.leg(p,end,time).travel)
+    return
+   }
+   for(const t of left){
+    if(t.after.some(id=>left.some(x=>x.id===id)))continue
+    const arrive=time+model.leg(p,t.place,time).travel
+    if(t.at!=null&&arrive>t.at)continue
+    enumerate(t.place,(t.at??Math.max(arrive,t.lo??0))+t.duration,left.filter(x=>x!==t))
+   }
+  }
+  enumerate(start,depart,jobs)
+  assert(Number.isFinite(earliest))
+  const run=limit=>schedule(start,depart,end,jobs,78,limit,new Map(),true,model)
+  assert.equal(run(earliest).finish,earliest)
+  assert(run(earliest-1).error)
+ }
+}
+console.log('42 timed schedule comparisons OK')
+`)

@@ -28,7 +28,7 @@ function clockText(t){
 }
 // Minutes from midnight. Fixed appointments keep their order. For the same
 // visited set and location, retain every non-dominated (distance,time) pair.
-function schedule(start,depart,end,tasks,speed=78,limit=1440,trees=new Map(),diagnose=true){
+function schedule(start,depart,end,tasks,speed=78,limit=1440,trees=new Map(),diagnose=true,model=null){
  if(tasks.length>MAX_TASKS)return {error:"每天最多安排 20 项任务。"}
  const name=t=>t.title?t.title+'（'+t.place+'）':t.place
  if(limit<=depart)return {error:'最晚结束时间须晚于出发时间。仅支持当天行程。'}
@@ -43,15 +43,25 @@ function schedule(start,depart,end,tasks,speed=78,limit=1440,trees=new Map(),dia
  }
  const meters=(a,b)=>tree(a).d[stops[b]]
  const walk=d=>Math.ceil(d/speed)
+ const trip=(a,b,time)=>{
+  if(model)return model.leg(a,b,time)
+  const d=meters(a,b)
+  return {d,travel:walk(d),depart:time}
+ }
+ if(model?.bike){
+  const first=model.tree(start,depart)
+  for(const place of [...tasks.map(t=>t.place),end])if(place&&!Number.isFinite(first.at[stops[place]]))
+   return {error:place+'与起点之间没有可用的骑行或推车路线。请改用步行或调整选点。'}
+ }
  let prev=start,time=depart,prior
  for(const t of fixed){
-  const travel=walk(meters(prev,t.place)),arrival=time+travel
+  const travel=trip(prev,t.place,time).travel,arrival=time+travel
   if(prior&&time>t.at)return {error:name(prior)+'与'+name(t)+'重叠 '+Math.min(time-t.at,t.duration)+' 分钟，赶不上下一项。请调整开始时间或时长。'}
-  if(arrival>t.at)return {error:prev+' → '+name(t)+' 需步行 '+travel+' 分钟，最早 '+clockText(arrival)+' 到，赶不上 '+clockText(t.at)+' 的安排，还差 '+(arrival-t.at)+' 分钟。'+(prior?'请调整相邻日程。':'请提前出发或推迟日程。')}
+  if(arrival>t.at)return {error:prev+' → '+name(t)+' 需通行 '+travel+' 分钟，最早 '+clockText(arrival)+' 到，赶不上 '+clockText(t.at)+' 的安排，还差 '+(arrival-t.at)+' 分钟。'+(prior?'请调整相邻日程。':'请提前出发或推迟日程。')}
   prev=t.place;time=t.at+t.duration;prior=t
   if(time>limit)return {error:name(t)+'结束时已超过 '+clockText(limit)+' 的截止时间 '+(time-limit)+' 分钟。请缩短日程或延后截止时间。'}
  }
- const earliest=time+(end?walk(meters(prev,end)):0)
+ const earliest=time+(end?trip(prev,end,time).travel:0)
  if(earliest>limit)return {error:'从'+prev+'到终点'+end+'最早 '+clockText(earliest)+' 抵达，比 '+clockText(limit)+' 晚 '+(earliest-limit)+' 分钟。请更改终点或延后截止时间。'}
  // Bound each available gap by both incoming and outgoing walking time.
  for(const t of free){
@@ -59,8 +69,21 @@ function schedule(start,depart,end,tasks,speed=78,limit=1440,trees=new Map(),dia
   if(hi<=lo)return {error:name(t)+'的最晚完成时间须晚于最早开始时间。'}
   let longest=0,p=start,ready=depart
   for(const next of [...fixed,{place:end,at:limit,duration:0}]){
-   const begin=Math.max(lo,ready+walk(meters(p,t.place)))
-   const until=Math.min(hi,next.at-(next.place?walk(meters(t.place,next.place)):0))
+   const begin=Math.max(lo,ready+trip(p,t.place,ready).travel)
+   let until=Math.min(hi,next.at)
+   if(next.place&&until>begin){
+    if(!model)until=Math.min(hi,next.at-walk(meters(t.place,next.place)))
+    else{
+     // Latest departure that still reaches the appointment, using FIFO.
+     let low=begin,high=until
+     while(low<high){
+      const mid=Math.ceil((low+high)/2)
+      if(mid+trip(t.place,next.place,mid).travel<=next.at)low=mid
+      else high=mid-1
+     }
+     until=low
+    }
+   }
    longest=Math.max(longest,until-begin)
    ready=next.at+next.duration;p=next.place
   }
@@ -102,38 +125,47 @@ function schedule(start,depart,end,tasks,speed=78,limit=1440,trees=new Map(),dia
  let best=Infinity,finish=Infinity,rows
  function search(p,time,total,i,mask){
   if(limited)return
-  if(large&&++count>160000){limited=true;return}
-  if(time>limit||compareCost(total,best)>0)return
+  if(large&&(++count>160000||model?.runs>1800)){limited=true;return}
+  if(time>limit||(model?time>finish:compareCost(total,best)>0))return
   const next=fixed[i]
-  if(next&&time+walk(meters(p,next.place))>next.at)return
+  if(next&&time+trip(p,next.place,time).travel>next.at)return
   const key=[p,i,mask].join('|'),list=frontier.get(key)||[]
   if(list.some(([d,t])=>compareCost(d,total)<=0&&t<=time))return
   frontier.set(key,list.filter(([d,t])=>compareCost(d,total)<0||t<time).concat([[total,time]]))
   if(!next&&mask===(1<<free.length)-1){
-   const d=end?meters(p,end):0,done=time+walk(d)
+   const last=end?trip(p,end,time):{d:0,travel:0},d=last.d,done=time+last.travel
    if(done>limit)return
    const cmp=compareCost(total+d,best)
-   if(cmp<0||cmp===0&&done<finish){
+   if(model?done<finish||done===finish&&cmp<0:cmp<0||cmp===0&&done<finish){
     best=total+d;finish=done;rows=stack.slice()
-    if(end&&end!==p)rows.push({place:end,title:'抵达终点',begin:done,leave:done,d,wait:0})
+    if(end&&end!==p)rows.push({place:end,title:'抵达终点',begin:done,leave:done,...last,wait:0})
    }
    return
   }
-  if(large&&best<Infinity&&compareCost(total+bound(p,i,mask),best)>0)return
+  if(large&&best<Infinity){
+   const lower=bound(p,i,mask)
+   if(!model&&compareCost(total+lower,best)>0)return
+   if(model){
+    let remaining=0
+    for(let j=i;j<fixed.length;j++)remaining+=fixed[j].duration
+    for(let k=0;k<free.length;k++)if(!(mask&(1<<k)))remaining+=free[k].duration
+    if(time+remaining+lower/(model.bike?240:78)>finish+1e-7)return
+   }
+  }
   function add(t,j,bits){
    if(t.after?.some(id=>!stack.some(row=>row.id===id)))return
-   const d=meters(p,t.place),arrive=time+walk(d),begin=t.at??Math.max(arrive,t.lo??0),leave=begin+t.duration
+   const leg=trip(p,t.place,time),arrive=time+leg.travel,begin=t.at??Math.max(arrive,t.lo??0),leave=begin+t.duration
    if(leave>(t.hi??limit)||leave>limit)return
-   stack.push({...t,begin,leave,d,wait:begin-arrive})
-   search(t.place,leave,total+d,j,bits)
+   stack.push({...t,begin,leave,...leg,wait:begin-arrive})
+   search(t.place,leave,total+leg.d,j,bits)
    stack.pop()
   }
   const choices=[]
   for(let k=0;k<free.length;k++)if(!(mask&(1<<k))){
-   const t=free[k],travel=walk(meters(p,t.place))
+   const t=free[k],travel=trip(p,t.place,time).travel
    const begin=Math.max(time+travel,t.lo??0),leave=begin+t.duration
    if(leave>(t.hi??limit))return
-   if(next&&leave+walk(meters(t.place,next.place))>next.at)continue
+   if(next&&leave+(model?Math.floor(meters(t.place,next.place)/(model.bike?240:78)):walk(meters(t.place,next.place)))>next.at)continue
    choices.push([t,i,mask|(1<<k),begin-time+Math.min(0,(t.hi??limit)-leave-45)])
   }
   if(next)choices.push([next,i+1,mask,next.at-time])
@@ -151,7 +183,7 @@ function schedule(start,depart,end,tasks,speed=78,limit=1440,trees=new Map(),dia
   const links=tasks.flatMap(t=>(t.after||[]).map(id=>[tasks.find(x=>x.id===id),t]))
   if(links.length){
    const relaxed=tasks.map(t=>({...t,after:[]}))
-   const check=schedule(start,depart,end,relaxed,speed,limit,trees,true)
+   const check=schedule(start,depart,end,relaxed,speed,limit,trees,true,model)
    if(check.error)return check
    const pos=t=>check.rows.findIndex(r=>r.id===t.id)
    const blocked=links.filter(([a,b])=>pos(a)>pos(b))
@@ -161,14 +193,14 @@ function schedule(start,depart,end,tasks,speed=78,limit=1440,trees=new Map(),dia
   let conflict=free.slice()
   for(const t of free){
    const rest=conflict.filter(x=>x!==t)
-   if(schedule(start,depart,end,fixed.concat(rest),speed,limit,trees,false).error)conflict=rest
+   if(schedule(start,depart,end,fixed.concat(rest),speed,limit,trees,false,model).error)conflict=rest
   }
   return {error:'这些任务单独都能安排，但无法全部完成：'+conflict.map(name).join('、')+'。请放宽其中一项的时间或调整日程。所有任务均已保留。'}
  }
  const path=[stops[start]],order=[start]
  for(const t of rows){
-  const part=[],from=order.at(-1)
-  for(let v=stops[t.place];v!==stops[from];v=tree(from).prev[v])part.push(v)
+  const part=[],from=order.at(-1),route=model?model.tree(from,t.depart):tree(from)
+  for(let v=stops[t.place];v!==stops[from];v=route.prev[v])part.push(v)
   path.push(...part.reverse());order.push(t.place)
  }
  return {best,finish,path,rows,order,limited}
